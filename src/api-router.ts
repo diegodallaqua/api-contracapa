@@ -1,0 +1,50 @@
+import { Router } from 'express';
+import type { Env } from './config/env.ts';
+import type { PrismaClient } from './generated/prisma/client.ts';
+import { createAuthController } from './modules/auth/auth.controller.ts';
+import { createAuthRoutes } from './modules/auth/auth.routes.ts';
+import { createAuthService } from './modules/auth/auth.service.ts';
+import { createSessionCookieOptions, sessionTtlInSeconds } from './modules/auth/session-cookie.ts';
+import { createSessionTokens } from './modules/auth/session-tokens.ts';
+import { createUserRepository } from './modules/users/users.repository.ts';
+import { createUserService } from './modules/users/users.service.ts';
+import { createAuthRateLimit } from './shared/http/rate-limit.ts';
+import { createPasswordHasher } from './shared/password-hasher.ts';
+
+export interface ApiDependencies {
+  env: Env;
+  prisma: PrismaClient;
+  /** Attempts to sign in or sign up allowed per address every 15 minutes. */
+  authRateLimit?: number;
+}
+
+/** Composition root: the only place that knows how the modules depend on each other. */
+export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependencies): Router {
+  const userRepository = createUserRepository(prisma);
+
+  const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
+  const sessionTokens = createSessionTokens({
+    secret: env.JWT_SECRET,
+    ttlInSeconds: sessionTtlInSeconds(env),
+  });
+
+  const userService = createUserService({ userRepository, passwordHasher });
+  const authService = createAuthService({
+    userRepository,
+    passwordHasher,
+    sessionTokens,
+  });
+
+  const authController = createAuthController({
+    authService,
+    userService,
+    cookieOptions: createSessionCookieOptions(env),
+    sessionTtlInSeconds: sessionTtlInSeconds(env),
+  });
+
+  const router = Router();
+
+  router.use(createAuthRoutes(authController, createAuthRateLimit(authRateLimit)));
+
+  return router;
+}
