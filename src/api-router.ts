@@ -4,9 +4,12 @@ import type { PrismaClient } from './generated/prisma/client.ts';
 import { createAuthController } from './modules/auth/auth.controller.ts';
 import { createAuthRoutes } from './modules/auth/auth.routes.ts';
 import { createAuthService } from './modules/auth/auth.service.ts';
+import { createGuards } from './modules/auth/guards.ts';
 import { createSessionCookieOptions, sessionTtlInSeconds } from './modules/auth/session-cookie.ts';
 import { createSessionTokens } from './modules/auth/session-tokens.ts';
+import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
+import { createUserRoutes } from './modules/users/users.routes.ts';
 import { createUserService } from './modules/users/users.service.ts';
 import { createAuthRateLimit } from './shared/http/rate-limit.ts';
 import { createPasswordHasher } from './shared/password-hasher.ts';
@@ -35,6 +38,7 @@ export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependen
     sessionTokens,
   });
 
+  const guards = createGuards(authService);
   const authController = createAuthController({
     authService,
     userService,
@@ -45,6 +49,7 @@ export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependen
   const router = Router();
 
   router.use(createAuthRoutes(authController, createAuthRateLimit(authRateLimit)));
+  router.use(createUserRoutes(createUserController(userService), guards));
 
   return router;
 }
