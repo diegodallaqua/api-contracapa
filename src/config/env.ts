@@ -14,6 +14,8 @@ const envSchema = z.object({
     .transform((origins) => origins.split(',').map((origin) => origin.trim()))
     .pipe(z.array(z.url()).min(1)),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  OPEN_LIBRARY_TIMEOUT_MS: z.coerce.number().int().min(100).default(6_000),
+  OPEN_LIBRARY_USER_AGENT: z.string().min(1).default('book-club-server/1.0'),
 });
 
 export type Env = z.infer<typeof envSchema>;

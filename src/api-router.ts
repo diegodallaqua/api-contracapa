@@ -7,6 +7,11 @@ import { createAuthService } from './modules/auth/auth.service.ts';
 import { createGuards } from './modules/auth/guards.ts';
 import { createSessionCookieOptions, sessionTtlInSeconds } from './modules/auth/session-cookie.ts';
 import { createSessionTokens } from './modules/auth/session-tokens.ts';
+import { createBookController } from './modules/books/books.controller.ts';
+import { createBookRepository } from './modules/books/books.repository.ts';
+import { createBookRoutes } from './modules/books/books.routes.ts';
+import { createBookService } from './modules/books/books.service.ts';
+import type { OpenLibraryClient } from './modules/books/open-library.client.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -17,13 +22,20 @@ import { createPasswordHasher } from './shared/password-hasher.ts';
 export interface ApiDependencies {
   env: Env;
   prisma: PrismaClient;
+  openLibrary: OpenLibraryClient;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
 }
 
 /** Composition root: the only place that knows how the modules depend on each other. */
-export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependencies): Router {
+export function createApiRouter({
+  env,
+  prisma,
+  openLibrary,
+  authRateLimit = 30,
+}: ApiDependencies): Router {
   const userRepository = createUserRepository(prisma);
+  const bookRepository = createBookRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -37,6 +49,7 @@ export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependen
     passwordHasher,
     sessionTokens,
   });
+  const bookService = createBookService({ bookRepository, openLibrary });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -50,6 +63,7 @@ export function createApiRouter({ env, prisma, authRateLimit = 30 }: ApiDependen
 
   router.use(createAuthRoutes(authController, createAuthRateLimit(authRateLimit)));
   router.use(createUserRoutes(createUserController(userService), guards));
+  router.use(createBookRoutes(createBookController(bookService), guards));
 
   return router;
 }
