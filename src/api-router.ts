@@ -12,6 +12,10 @@ import { createBookRepository } from './modules/books/books.repository.ts';
 import { createBookRoutes } from './modules/books/books.routes.ts';
 import { createBookService } from './modules/books/books.service.ts';
 import type { OpenLibraryClient } from './modules/books/open-library.client.ts';
+import { createReadingController } from './modules/readings/readings.controller.ts';
+import { createReadingRepository } from './modules/readings/readings.repository.ts';
+import { createReadingRoutes } from './modules/readings/readings.routes.ts';
+import { createReadingService } from './modules/readings/readings.service.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -36,6 +40,7 @@ export function createApiRouter({
 }: ApiDependencies): Router {
   const userRepository = createUserRepository(prisma);
   const bookRepository = createBookRepository(prisma);
+  const readingRepository = createReadingRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -50,6 +55,7 @@ export function createApiRouter({
     sessionTokens,
   });
   const bookService = createBookService({ bookRepository, openLibrary });
+  const readingService = createReadingService({ readingRepository, bookRepository });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -64,6 +70,7 @@ export function createApiRouter({
   router.use(createAuthRoutes(authController, createAuthRateLimit(authRateLimit)));
   router.use(createUserRoutes(createUserController(userService), guards));
   router.use(createBookRoutes(createBookController(bookService), guards));
+  router.use(createReadingRoutes(createReadingController(readingService), guards));
 
   return router;
 }
