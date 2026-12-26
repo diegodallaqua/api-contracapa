@@ -12,6 +12,10 @@ import { createBookRepository } from './modules/books/books.repository.ts';
 import { createBookRoutes } from './modules/books/books.routes.ts';
 import { createBookService } from './modules/books/books.service.ts';
 import type { OpenLibraryClient } from './modules/books/open-library.client.ts';
+import { createCommentController } from './modules/comments/comments.controller.ts';
+import { createCommentRepository } from './modules/comments/comments.repository.ts';
+import { createCommentRoutes } from './modules/comments/comments.routes.ts';
+import { createCommentService } from './modules/comments/comments.service.ts';
 import { createReadingController } from './modules/readings/readings.controller.ts';
 import { createReadingRepository } from './modules/readings/readings.repository.ts';
 import { createReadingRoutes } from './modules/readings/readings.routes.ts';
@@ -41,6 +45,7 @@ export function createApiRouter({
   const userRepository = createUserRepository(prisma);
   const bookRepository = createBookRepository(prisma);
   const readingRepository = createReadingRepository(prisma);
+  const commentRepository = createCommentRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -56,6 +61,7 @@ export function createApiRouter({
   });
   const bookService = createBookService({ bookRepository, openLibrary });
   const readingService = createReadingService({ readingRepository, bookRepository });
+  const commentService = createCommentService({ commentRepository, readingRepository });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -71,6 +77,7 @@ export function createApiRouter({
   router.use(createUserRoutes(createUserController(userService), guards));
   router.use(createBookRoutes(createBookController(bookService), guards));
   router.use(createReadingRoutes(createReadingController(readingService), guards));
+  router.use(createCommentRoutes(createCommentController(commentService), guards));
 
   return router;
 }

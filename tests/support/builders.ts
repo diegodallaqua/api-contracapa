@@ -1,3 +1,5 @@
+import type { StoredComment } from '../../src/modules/comments/comments.repository.ts';
+import { calculatePosition } from '../../src/modules/comments/spoiler-rule.ts';
 import type { Reading } from '../../src/modules/readings/readings.schemas.ts';
 import type { User } from '../../src/modules/users/user.ts';
 
@@ -19,3 +21,22 @@ export const buildReading = (overrides: Partial<Reading> = {}): Reading => ({
   book: { id: 100, title: 'Dom Casmurro', author: 'Machado de Assis', coverUrl: null },
   ...overrides,
 });
+
+/** The position is derived from the page unless a test needs another one. */
+export function buildComment(overrides: Partial<StoredComment> = {}): StoredComment {
+  const { page = 34, numberOfPages = 256 } = overrides;
+
+  return {
+    id: 1000,
+    bookId: 100,
+    numberOfPages,
+    authorId: 2,
+    authorName: 'Rafael Nogueira',
+    page,
+    position: calculatePosition(page, numberOfPages),
+    text: 'Um comentário sobre a leitura.',
+    createdAt: new Date('2026-10-12T12:00:00Z'),
+    isReportedByViewer: false,
+    ...overrides,
+  };
+}
