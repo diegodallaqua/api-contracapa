@@ -6,6 +6,7 @@ export function createAuthRoutes(controller: AuthController, rateLimit: RequestH
 
   router.post('/auth/register', rateLimit, controller.register);
   router.post('/auth/login', rateLimit, controller.login);
+  router.post('/auth/demo', rateLimit, controller.startDemo);
   router.post('/auth/logout', controller.logout);
   router.get('/auth/session', controller.getSession);
 

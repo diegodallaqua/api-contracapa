@@ -7,6 +7,7 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
+    seed: 'node prisma/seed.ts',
   },
   // `prisma generate` runs right after `npm ci`, before any database is configured.
   datasource: { url: process.env.DATABASE_URL ?? '' },

@@ -41,6 +41,22 @@ export function createReadingRepository(prisma: PrismaClient) {
       return prisma.reading.update({ where: { id }, data: { currentPage }, select });
     },
 
+    async restoreProgress(
+      userId: number,
+      shelf: { openLibraryId: string; currentPage: number }[],
+    ): Promise<void> {
+      const updatedAt = new Date();
+
+      await prisma.$transaction(
+        shelf.map(({ openLibraryId, currentPage }) =>
+          prisma.reading.updateMany({
+            where: { userId, book: { openLibraryId } },
+            data: { currentPage, updatedAt },
+          }),
+        ),
+      );
+    },
+
     async listOptions(search: string): Promise<ReadingOption[]> {
       const contains = { contains: search, mode: 'insensitive' } as const;
 

@@ -61,6 +61,7 @@ export function createApiRouter({
   const userService = createUserService({ userRepository, passwordHasher });
   const authService = createAuthService({
     userRepository,
+    readingRepository,
     passwordHasher,
     sessionTokens,
   });

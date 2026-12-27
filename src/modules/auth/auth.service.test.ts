@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildUser } from '../../../tests/support/builders.ts';
 import { fake } from '../../../tests/support/fake.ts';
 import type { PasswordHasher } from '../../shared/password-hasher.ts';
+import type { ReadingRepository } from '../readings/readings.repository.ts';
 import type { UserRepository } from '../users/users.repository.ts';
 import { createAuthService } from './auth.service.ts';
+import { DEMO_SHELF } from './demo-shelf.ts';
 import { createSessionTokens } from './session-tokens.ts';
 
 const ONE_HOUR = 3600;
@@ -11,7 +13,7 @@ const user = buildUser();
 
 function createService(
   users: Partial<UserRepository>,
-  { secret = 'a-secret-only-used-by-these-tests' } = {},
+  { readings = {}, secret = 'a-secret-only-used-by-these-tests' } = {},
 ) {
   const passwordHasher = fake<PasswordHasher>({
     matches: (password, hash) => Promise.resolve(password === 'correct' && hash === 'stored-hash'),
@@ -19,6 +21,7 @@ function createService(
 
   return createAuthService({
     userRepository: fake<UserRepository>(users),
+    readingRepository: fake<ReadingRepository>(readings),
     passwordHasher,
     sessionTokens: createSessionTokens({ secret, ttlInSeconds: ONE_HOUR }),
   });
@@ -91,5 +94,25 @@ describe('resolveSession', () => {
     const service = createService({ findById: vi.fn().mockResolvedValue(withNewPassword) });
 
     await expect(service.resolveSession(service.openSession(user).token)).resolves.toBeNull();
+  });
+});
+
+describe('startDemo', () => {
+  it('reopens the demo shelf from its original progress', async () => {
+    const demoUser = buildUser({ id: 3, type: 'demo' });
+    const restoreProgress = vi.fn().mockResolvedValue(undefined);
+    const service = createService(
+      { findFirstByType: vi.fn().mockResolvedValue(demoUser) },
+      { readings: { restoreProgress } },
+    );
+
+    await expect(service.startDemo()).resolves.toEqual(demoUser);
+    expect(restoreProgress).toHaveBeenCalledWith(3, DEMO_SHELF);
+  });
+
+  it('explains when the demo account does not exist', async () => {
+    const service = createService({ findFirstByType: vi.fn().mockResolvedValue(null) });
+
+    await expect(service.startDemo()).rejects.toMatchObject({ code: 'DEMO_UNAVAILABLE' });
   });
 });

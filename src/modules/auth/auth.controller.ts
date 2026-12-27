@@ -38,6 +38,10 @@ export function createAuthController({
       startSession(res, await authService.login(parse(loginSchema, req.body)));
     },
 
+    startDemo: async (_req, res) => {
+      startSession(res, await authService.startDemo());
+    },
+
     logout: (_req, res) => {
       res.clearCookie(SESSION_COOKIE, cookieOptions).status(204).end();
     },
