@@ -20,6 +20,10 @@ import { createReadingController } from './modules/readings/readings.controller.
 import { createReadingRepository } from './modules/readings/readings.repository.ts';
 import { createReadingRoutes } from './modules/readings/readings.routes.ts';
 import { createReadingService } from './modules/readings/readings.service.ts';
+import { createReportController } from './modules/reports/reports.controller.ts';
+import { createReportRepository } from './modules/reports/reports.repository.ts';
+import { createReportRoutes } from './modules/reports/reports.routes.ts';
+import { createReportService } from './modules/reports/reports.service.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -46,6 +50,7 @@ export function createApiRouter({
   const bookRepository = createBookRepository(prisma);
   const readingRepository = createReadingRepository(prisma);
   const commentRepository = createCommentRepository(prisma);
+  const reportRepository = createReportRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -62,6 +67,11 @@ export function createApiRouter({
   const bookService = createBookService({ bookRepository, openLibrary });
   const readingService = createReadingService({ readingRepository, bookRepository });
   const commentService = createCommentService({ commentRepository, readingRepository });
+  const reportService = createReportService({
+    reportRepository,
+    commentRepository,
+    readingRepository,
+  });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -78,6 +88,7 @@ export function createApiRouter({
   router.use(createBookRoutes(createBookController(bookService), guards));
   router.use(createReadingRoutes(createReadingController(readingService), guards));
   router.use(createCommentRoutes(createCommentController(commentService), guards));
+  router.use(createReportRoutes(createReportController(reportService), guards));
 
   return router;
 }
