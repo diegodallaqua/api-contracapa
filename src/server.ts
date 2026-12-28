@@ -14,7 +14,7 @@ const openLibrary = createOpenLibraryClient({
 
 const server = createApp({ env, logger, prisma, openLibrary }).listen(env.PORT, (error) => {
   if (error) throw error;
-  logger.info(`API ready at http://localhost:${env.PORT}/api`);
+  logger.info(`API ready at http://localhost:${env.PORT}/api, documented at /docs`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

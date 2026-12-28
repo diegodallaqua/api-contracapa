@@ -5,7 +5,9 @@ import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import { createApiRouter, type ApiDependencies } from './api-router.ts';
+import { openApiDocument } from './docs/openapi.ts';
 import { errorHandler, notFoundHandler } from './shared/http/error-handler.ts';
 import { createOriginGuard } from './shared/http/origin-guard.ts';
 
@@ -66,6 +68,10 @@ export function createApp({ logger, ...dependencies }: AppDependencies): Express
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
+  app.get('/docs.json', (_req, res) => {
+    res.json(openApiDocument);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use('/api', preventCaching, createApiRouter(dependencies));
 
   app.use(notFoundHandler);
