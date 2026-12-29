@@ -144,6 +144,7 @@ export const openApiDocument = buildDocument({
     get: describe({
       tag: BOOKS,
       summary: 'Busca na Open Library por título ou autor',
+      description: 'Só devolve obras com título, autor, total de páginas e capa.',
       access: 'session',
       query: openLibraryQuery,
       response: z.array(bookResultSchema),

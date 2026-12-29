@@ -10,7 +10,7 @@ const work = (overrides: Partial<OpenLibraryBook> = {}): OpenLibraryBook => ({
   openLibraryId: 'OL1W',
   title: 'Dom Casmurro',
   author: 'Machado de Assis',
-  coverUrl: null,
+  coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
   suggestedNumberOfPages: 269,
   ...overrides,
 });
@@ -45,6 +45,28 @@ describe('searchOpenLibrary', () => {
       localBook,
       expect.objectContaining({ id: null, openLibraryId: 'OL2W' }),
     ]);
+  });
+
+  it('leaves out what has no author, number of pages or cover', async () => {
+    const withoutCover = { ...localBook, openLibraryId: 'OL4W', coverUrl: null };
+    const service = createService(
+      { findManyByOpenLibraryId: vi.fn().mockResolvedValue([withoutCover]) },
+      {
+        search: vi
+          .fn()
+          .mockResolvedValue([
+            work({ openLibraryId: 'OL1W', author: null }),
+            work({ openLibraryId: 'OL2W', suggestedNumberOfPages: null }),
+            work({ openLibraryId: 'OL3W', coverUrl: null }),
+            work({ openLibraryId: 'OL4W' }),
+            work({ openLibraryId: 'OL5W' }),
+          ]),
+      },
+    );
+
+    const results = await service.searchOpenLibrary('dom casmurro');
+
+    expect(results.map(({ openLibraryId }) => openLibraryId)).toEqual(['OL5W']);
   });
 
   it('keeps only the first of the works with the same title and author', async () => {
@@ -163,7 +185,7 @@ describe('covers', () => {
   it('complete a book that has none', async () => {
     const update = vi.fn().mockResolvedValue({ ...localBook, coverUrl: uploaded });
     const { service, remove } = createServiceWithCovers({
-      findByTitleAndAuthor: vi.fn().mockResolvedValue(localBook),
+      findByTitleAndAuthor: vi.fn().mockResolvedValue({ ...localBook, coverUrl: null }),
       update,
     });
 

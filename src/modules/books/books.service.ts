@@ -15,6 +15,10 @@ interface Dependencies {
   coverStorage: CoverStorage;
 }
 
+/** A result that lacks one of these leaves the reader in doubt about which book it is. */
+const isComplete = ({ author, suggestedNumberOfPages, coverUrl }: BookResult): boolean =>
+  Boolean(author && suggestedNumberOfPages && coverUrl);
+
 /** The Open Library often lists the same work more than once, with small spelling differences. */
 function withoutRepeatedWorks<Result extends BookResult>(results: Result[]): Result[] {
   const works = new Map<string, Result>();
@@ -73,9 +77,11 @@ export function createBookService({ bookRepository, openLibrary, coverStorage }:
       );
       const localById = new Map(localBooks.map((book) => [book.openLibraryId, book]));
 
-      return withoutRepeatedWorks(
-        found.map((book) => localById.get(book.openLibraryId) ?? { ...book, id: null }),
+      const results = found.map(
+        (book): BookResult => localById.get(book.openLibraryId) ?? { ...book, id: null },
       );
+
+      return withoutRepeatedWorks(results.filter(isComplete));
     },
 
     /** Copies a work to the local catalog, reading its data from the source and not the client. */

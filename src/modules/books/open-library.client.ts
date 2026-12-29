@@ -6,6 +6,8 @@ const BASE_URL = 'https://openlibrary.org';
 const COVERS_URL = 'https://covers.openlibrary.org/b/id';
 const FIELDS =
   'key,title,author_name,cover_i,number_of_pages_median,editions,editions.title,editions.cover_i,editions.language';
+/** Most works lack something. Asking only for the others keeps the short list of results full. */
+const COMPLETE_WORKS = 'author_name:[* TO *] number_of_pages_median:[1 TO *] cover_i:[1 TO *]';
 const RESULT_LIMIT = 10;
 const MAX_TEXT_LENGTH = 255;
 const WORK_KEY = /^\/works\/OL\d+W$/;
@@ -38,6 +40,13 @@ interface OpenLibraryOptions {
   userAgent: string;
   fetch?: typeof fetch;
 }
+
+/** Punctuation and words such as "NOT" are commands in the search of the Open Library. */
+const onlyWords = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
 
 /** The search returns the edition closest to the reader's language next to each work. */
 function toBook(work: z.infer<typeof workSchema>): OpenLibraryBook {
@@ -88,7 +97,10 @@ export function createOpenLibraryClient({
   }
 
   return {
-    search: (query: string): Promise<OpenLibraryBook[]> => searchWorks(query, RESULT_LIMIT),
+    async search(text: string): Promise<OpenLibraryBook[]> {
+      const words = onlyWords(text);
+      return words ? searchWorks(`${words} ${COMPLETE_WORKS}`, RESULT_LIMIT) : [];
+    },
 
     async findById(openLibraryId: string): Promise<OpenLibraryBook | null> {
       const [book] = await searchWorks(`key:/works/${openLibraryId}`, 1);

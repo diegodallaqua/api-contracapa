@@ -39,6 +39,26 @@ describe('search', () => {
     ]);
   });
 
+  it('asks only for works with author, number of pages and cover', async () => {
+    const fetch = answering({ docs: [] });
+
+    await createClient(fetch).search('"Duna": NOT Messias (');
+
+    const q =
+      'duna not messias author_name:[* TO *] number_of_pages_median:[1 TO *] cover_i:[1 TO *]';
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining(`?${new URLSearchParams({ q }).toString()}&`),
+      expect.anything(),
+    );
+  });
+
+  it('finds nothing for a text without words', async () => {
+    const fetch = answering({ docs: [] });
+
+    await expect(createClient(fetch).search('???')).resolves.toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('accepts works with only the required data and ignores loose editions', async () => {
     const client = createClient(
       answering({
