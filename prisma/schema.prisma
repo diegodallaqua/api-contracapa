@@ -1,0 +1,97 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model UserType {
+  id   Int    @id @default(autoincrement())
+  name String @db.VarChar(100)
+
+  users User[]
+
+  @@map("user_type")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  userTypeId   Int      @map("user_type_id")
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  userType UserType  @relation(fields: [userTypeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  readings Reading[]
+  reports  Report[]
+
+  @@index([userTypeId])
+  @@map("users")
+}
+
+model Book {
+  id                     Int     @id @default(autoincrement())
+  openLibraryId          String? @unique @map("open_library_id") @db.VarChar(30)
+  title                  String  @db.VarChar(255)
+  author                 String? @db.VarChar(255)
+  coverUrl               String? @map("cover_url")
+  suggestedNumberOfPages Int?    @map("suggested_number_of_pages")
+
+  readings Reading[]
+
+  @@map("book")
+}
+
+// The CHECK constraints of the tables below only exist in the SQL migration:
+// the Prisma schema language cannot express them.
+model Reading {
+  id            Int      @id @default(autoincrement())
+  userId        Int      @map("user_id")
+  bookId        Int      @map("book_id")
+  numberOfPages Int      @map("number_of_pages")
+  currentPage   Int      @default(1) @map("current_page")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  book     Book      @relation(fields: [bookId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  comments Comment[]
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+  @@map("reading")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  readingId Int      @map("reading_id")
+  text      String
+  page      Int
+  position  Decimal  @db.Decimal(6, 5)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reading Reading  @relation(fields: [readingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reports Report[]
+
+  @@index([readingId])
+  @@map("comment")
+}
+
+model Report {
+  id        Int      @id @default(autoincrement())
+  commentId Int      @map("comment_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user    User    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([commentId, userId])
+  @@index([userId])
+  @@map("report")
+}
