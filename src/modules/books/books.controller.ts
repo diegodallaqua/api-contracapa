@@ -26,6 +26,10 @@ export function createBookController(bookService: BookService) {
       res.status(201).json(await bookService.importFromOpenLibrary(openLibraryId));
     },
 
+    uploadCover: async (req, res) => {
+      res.status(201).json({ coverUrl: await bookService.uploadCover(req.body) });
+    },
+
     createManually: async (req, res) => {
       res.status(201).json(await bookService.createManually(parse(createBookSchema, req.body)));
     },

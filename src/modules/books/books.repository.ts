@@ -61,6 +61,10 @@ export function createBookRepository(prisma: PrismaClient) {
       return book ?? null;
     },
 
+    async isCoverInUse(coverUrl: string): Promise<boolean> {
+      return (await prisma.book.count({ where: { coverUrl } })) > 0;
+    },
+
     create(data: BookData): Promise<Book> {
       return prisma.book.create({ data });
     },

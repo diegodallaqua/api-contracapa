@@ -3,6 +3,7 @@ import request from 'supertest';
 import type { ApiDependencies } from '../../../src/api-router.ts';
 import { createApp } from '../../../src/app.ts';
 import { loadEnv } from '../../../src/config/env.ts';
+import { disabledCoverStorage } from '../../../src/modules/books/cover-storage.ts';
 import type { OpenLibraryClient } from '../../../src/modules/books/open-library.client.ts';
 import { createPrismaClient } from '../../../src/shared/database.ts';
 import { createLogger } from '../../../src/shared/logger.ts';
@@ -14,7 +15,9 @@ export const PASSWORD = 'uma senha longa';
 
 export type Client = ReturnType<typeof request.agent>;
 
-interface Options extends Pick<ApiDependencies, 'authRateLimit'> {
+interface Options extends Partial<
+  Pick<ApiDependencies, 'authRateLimit' | 'uploadRateLimit' | 'coverStorage'>
+> {
   environment?: NodeJS.ProcessEnv;
   openLibrary?: Partial<OpenLibraryClient>;
 }
@@ -25,11 +28,13 @@ interface NewReading {
   currentPage?: number;
 }
 
-/** The real application running on the test database. Only the Open Library is simulated. */
+/** The real application running on the test database. Only the services of others are simulated. */
 export function createTestApi({
   environment,
   openLibrary,
+  coverStorage = disabledCoverStorage,
   authRateLimit = Infinity,
+  uploadRateLimit = Infinity,
 }: Options = {}) {
   const env = loadEnv({
     NODE_ENV: 'test',
@@ -44,7 +49,9 @@ export function createTestApi({
     env,
     prisma,
     openLibrary: fake<OpenLibraryClient>(openLibrary),
+    coverStorage,
     authRateLimit,
+    uploadRateLimit,
   };
   const app = createApp({ ...dependencies, logger: createLogger(env) });
 

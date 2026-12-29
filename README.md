@@ -6,7 +6,7 @@ O front end fica no repositório `contracapa`.
 
 ## Tecnologias
 
-Node.js 24 (LTS), TypeScript em modo strict, Express 5, PostgreSQL, Prisma 7, Zod, bcrypt e JWT. Testes com Vitest e Supertest. Documentação com OpenAPI/Swagger.
+Node.js 24 (LTS), TypeScript em modo strict, Express 5, PostgreSQL, Prisma 7, Cloudflare R2, Zod, bcrypt e JWT. Testes com Vitest e Supertest. Documentação com OpenAPI/Swagger.
 
 ## Como rodar
 
@@ -19,7 +19,7 @@ Requisitos: Node.js 24 ou mais recente e um servidor PostgreSQL (desenvolvido co
    CREATE DATABASE contracapa_test;
    ```
 
-2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`.
+2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`. As variáveis `R2_*` ativam o [envio de capas](#capas-no-cloudflare-r2) e podem ficar para depois.
 
 3. Instale as dependências, aplique as migrações e crie os dados iniciais:
 
@@ -38,6 +38,33 @@ Requisitos: Node.js 24 ou mais recente e um servidor PostgreSQL (desenvolvido co
 A API responde em `http://localhost:3333/api`, e a documentação interativa fica em `http://localhost:3333/docs`.
 
 O seed cria o administrador definido no `.env` e a estante de demonstração, aberta pelo link "Explorar estante de demonstração" do front end. Ele pode ser executado de novo sem duplicar nada.
+
+## Capas no Cloudflare R2
+
+A imagem escolhida ao cadastrar um livro vai do navegador para a API, que a reduz para no máximo 400 x 600 px, converte para WebP, remove os metadados e a guarda em um bucket do [Cloudflare R2](https://developers.cloudflare.com/r2/). O banco guarda somente o endereço público. As capas da Open Library continuam sendo exibidas a partir do site dela.
+
+Para ativar o envio:
+
+1. No painel da Cloudflare, em **Storage & databases > R2 > Overview**, crie um bucket sem restrição de jurisdição.
+2. Nas configurações do bucket, libere a leitura pública: **Public Development URL** para desenvolvimento ou **Custom Domains** para produção. O endereço `r2.dev` tem limite de acessos.
+3. Em **Account Details > API Tokens**, crie um token com a permissão **Object Read & Write**, restrito a esse bucket.
+4. Preencha as variáveis no `.env` e reinicie a API.
+
+| Variável               | O que é                                                               |
+| ---------------------- | --------------------------------------------------------------------- |
+| `R2_ACCOUNT_ID`        | Identificador da conta, com 32 caracteres, exibido em Account Details |
+| `R2_ACCESS_KEY_ID`     | Access Key ID do token                                                |
+| `R2_SECRET_ACCESS_KEY` | Secret Access Key do token, exibida uma única vez                     |
+| `R2_BUCKET`            | Nome do bucket                                                        |
+| `R2_PUBLIC_URL`        | Endereço público do bucket, como `https://pub-xxxx.r2.dev`            |
+
+Com as cinco em branco, a API funciona normalmente e só o envio de capas fica desligado. Com apenas algumas preenchidas, ela não inicia e informa quais faltam.
+
+Não é preciso configurar CORS no bucket, porque o navegador só lê as imagens. Se o endereço público mudar, atualize as capas já salvas:
+
+```sql
+UPDATE book SET cover_url = replace(cover_url, 'https://endereco-antigo', 'https://endereco-novo');
+```
 
 ## Scripts
 
@@ -72,7 +99,7 @@ src/
 ├── modules/
 │   ├── auth/             cadastro, login, sessão e permissões
 │   ├── users/
-│   ├── books/            catálogo local e cliente da Open Library
+│   ├── books/            catálogo local, capas e cliente da Open Library
 │   ├── readings/         estante e progresso
 │   ├── comments/         comentários e regra de spoiler
 │   └── reports/          denúncias
@@ -97,7 +124,8 @@ O progresso usado é sempre o que está salvo no banco. Comentários denunciados
 - A sessão é um JWT com expiração em cookie `HttpOnly`, `Secure` e `SameSite`. O `Secure` só é dispensado com `NODE_ENV=development` ou `test`.
 - Toda escrita autenticada exige o cabeçalho `X-CSRF-Token`, com o valor devolvido ao abrir a sessão, e a origem da requisição é conferida.
 - Excluir a conta ou trocar a senha encerra todas as sessões do usuário.
-- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos.
+- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas tem um limite igual, contado à parte.
+- Das imagens enviadas, só é publicada a versão regravada pela API, sem metadados como o local da foto. Leitores não podem usar como capa um endereço de outro site.
 - A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso.
 - Os logs não registram corpo, cookies nem texto de busca.
 

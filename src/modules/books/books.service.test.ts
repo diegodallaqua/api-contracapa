@@ -3,6 +3,7 @@ import { fake } from '../../../tests/support/fake.ts';
 import type { BookRepository } from './books.repository.ts';
 import type { Book } from './books.schemas.ts';
 import { createBookService } from './books.service.ts';
+import type { CoverStorage } from './cover-storage.ts';
 import type { OpenLibraryBook, OpenLibraryClient } from './open-library.client.ts';
 
 const work = (overrides: Partial<OpenLibraryBook> = {}): OpenLibraryBook => ({
@@ -19,10 +20,12 @@ const localBook: Book = { ...work(), id: 7, suggestedNumberOfPages: 256 };
 const createService = (
   books: Partial<BookRepository>,
   openLibrary: Partial<OpenLibraryClient> = {},
+  coverStorage: Partial<CoverStorage> = {},
 ) =>
   createBookService({
     bookRepository: fake<BookRepository>(books),
     openLibrary: fake<OpenLibraryClient>(openLibrary),
+    coverStorage: fake<CoverStorage>(coverStorage),
   });
 
 describe('searchOpenLibrary', () => {
@@ -111,7 +114,12 @@ describe('importFromOpenLibrary', () => {
 });
 
 describe('createManually', () => {
-  const input = { title: 'Iracema', author: 'José de Alencar', numberOfPages: 128 };
+  const input = {
+    title: 'Iracema',
+    author: 'José de Alencar',
+    numberOfPages: 128,
+    coverUrl: null,
+  };
 
   it('creates the book, suggesting the pages of the first edition', async () => {
     const create = vi.fn().mockResolvedValue(localBook);
@@ -131,6 +139,77 @@ describe('createManually', () => {
     const service = createService({ findByTitleAndAuthor: vi.fn().mockResolvedValue(localBook) });
 
     await expect(service.createManually(input)).resolves.toEqual(localBook);
+  });
+});
+
+describe('covers', () => {
+  const uploaded = 'https://covers.example.com/covers/1.webp';
+  const input = { title: 'Dom Casmurro', author: 'Machado de Assis', numberOfPages: 256 };
+
+  function createServiceWithCovers(books: Partial<BookRepository>) {
+    const remove = vi.fn<CoverStorage['remove']>().mockResolvedValue();
+    const owns = (coverUrl: string) => coverUrl === uploaded;
+    return { remove, service: createService(books, {}, { owns, remove }) };
+  }
+
+  it('from other sites are refused', async () => {
+    const { service } = createServiceWithCovers({});
+
+    await expect(
+      service.createManually({ ...input, coverUrl: 'https://example.com/pixel.gif' }),
+    ).rejects.toMatchObject({ kind: 'validation', code: 'UNKNOWN_COVER' });
+  });
+
+  it('complete a book that has none', async () => {
+    const update = vi.fn().mockResolvedValue({ ...localBook, coverUrl: uploaded });
+    const { service, remove } = createServiceWithCovers({
+      findByTitleAndAuthor: vi.fn().mockResolvedValue(localBook),
+      update,
+    });
+
+    await service.createManually({ ...input, coverUrl: uploaded });
+
+    expect(update).toHaveBeenCalledWith(localBook.id, { coverUrl: uploaded });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('do not replace the one that readers already know', async () => {
+    const known = { ...localBook, coverUrl: '/covers/dom-casmurro.webp' };
+    const { service, remove } = createServiceWithCovers({
+      findByTitleAndAuthor: vi.fn().mockResolvedValue(known),
+      isCoverInUse: vi.fn().mockResolvedValue(false),
+    });
+
+    await expect(service.createManually({ ...input, coverUrl: uploaded })).resolves.toEqual(known);
+    expect(remove).toHaveBeenCalledWith(uploaded);
+  });
+
+  it('leave the storage when they are replaced, unless another book shows them', async () => {
+    const isCoverInUse = vi.fn().mockResolvedValue(true);
+    const { service, remove } = createServiceWithCovers({
+      findById: vi.fn().mockResolvedValue({ ...localBook, coverUrl: uploaded }),
+      update: vi.fn().mockResolvedValue(localBook),
+      isCoverInUse,
+    });
+
+    await service.update(localBook.id, { coverUrl: null });
+    expect(remove).not.toHaveBeenCalled();
+
+    isCoverInUse.mockResolvedValue(false);
+    await service.update(localBook.id, { coverUrl: null });
+    expect(remove).toHaveBeenCalledWith(uploaded);
+  });
+
+  it('stay when the book changes in other ways', async () => {
+    const book = { ...localBook, coverUrl: uploaded };
+    const { service, remove } = createServiceWithCovers({
+      findById: vi.fn().mockResolvedValue(book),
+      update: vi.fn().mockResolvedValue({ ...book, title: 'Outro título' }),
+    });
+
+    await service.update(localBook.id, { title: 'Outro título' });
+
+    expect(remove).not.toHaveBeenCalled();
   });
 });
 

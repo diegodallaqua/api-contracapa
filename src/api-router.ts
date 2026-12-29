@@ -11,6 +11,7 @@ import { createBookController } from './modules/books/books.controller.ts';
 import { createBookRepository } from './modules/books/books.repository.ts';
 import { createBookRoutes } from './modules/books/books.routes.ts';
 import { createBookService } from './modules/books/books.service.ts';
+import type { CoverStorage } from './modules/books/cover-storage.ts';
 import type { OpenLibraryClient } from './modules/books/open-library.client.ts';
 import { createCommentController } from './modules/comments/comments.controller.ts';
 import { createCommentRepository } from './modules/comments/comments.repository.ts';
@@ -28,15 +29,18 @@ import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
 import { createUserService } from './modules/users/users.service.ts';
-import { createAuthRateLimit } from './shared/http/rate-limit.ts';
+import { createRateLimit } from './shared/http/rate-limit.ts';
 import { createPasswordHasher } from './shared/password-hasher.ts';
 
 export interface ApiDependencies {
   env: Env;
   prisma: PrismaClient;
   openLibrary: OpenLibraryClient;
+  coverStorage: CoverStorage;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
+  /** Covers accepted per address every 15 minutes. */
+  uploadRateLimit?: number;
 }
 
 /** Composition root: the only place that knows how the modules depend on each other. */
@@ -44,7 +48,9 @@ export function createApiRouter({
   env,
   prisma,
   openLibrary,
+  coverStorage,
   authRateLimit = 30,
+  uploadRateLimit = 30,
 }: ApiDependencies): Router {
   const userRepository = createUserRepository(prisma);
   const bookRepository = createBookRepository(prisma);
@@ -65,7 +71,7 @@ export function createApiRouter({
     passwordHasher,
     sessionTokens,
   });
-  const bookService = createBookService({ bookRepository, openLibrary });
+  const bookService = createBookService({ bookRepository, openLibrary, coverStorage });
   const readingService = createReadingService({ readingRepository, bookRepository });
   const commentService = createCommentService({ commentRepository, readingRepository });
   const reportService = createReportService({
@@ -84,9 +90,11 @@ export function createApiRouter({
 
   const router = Router();
 
-  router.use(createAuthRoutes(authController, createAuthRateLimit(authRateLimit)));
+  router.use(createAuthRoutes(authController, createRateLimit(authRateLimit)));
   router.use(createUserRoutes(createUserController(userService), guards));
-  router.use(createBookRoutes(createBookController(bookService), guards));
+  router.use(
+    createBookRoutes(createBookController(bookService), guards, createRateLimit(uploadRateLimit)),
+  );
   router.use(createReadingRoutes(createReadingController(readingService), guards));
   router.use(createCommentRoutes(createCommentController(commentService), guards));
   router.use(createReportRoutes(createReportController(reportService), guards));

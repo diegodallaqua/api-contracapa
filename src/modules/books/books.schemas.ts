@@ -20,7 +20,14 @@ export const openLibraryQuery = z.object({
   search: requiredText(100, 'Informe um título ou autor.'),
 });
 
-export const createBookSchema = z.object({ title, author, numberOfPages: pageNumber });
+export const createBookSchema = z.object({
+  title,
+  author,
+  numberOfPages: pageNumber,
+  coverUrl: coverUrl.nullable().default(null),
+});
+
+export const uploadedCoverSchema = z.object({ coverUrl: z.string() });
 
 export const importBookSchema = z.object({ openLibraryId });
 

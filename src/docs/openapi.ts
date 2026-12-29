@@ -10,7 +10,9 @@ import {
   saveBookSchema,
   searchQuery,
   updateBookSchema,
+  uploadedCoverSchema,
 } from '../modules/books/books.schemas.ts';
+import { COVER_TYPES } from '../modules/books/cover-image.ts';
 import {
   commentListQuery,
   commentSchema,
@@ -114,12 +116,28 @@ export const openApiDocument = buildDocument({
     post: describe({
       tag: BOOKS,
       summary: 'Cadastra um livro manualmente',
-      description: 'Se já existir um livro com o mesmo título e autor, devolve o existente.',
+      description:
+        'Se já existir um livro com o mesmo título e autor, devolve o existente. A capa enviada ' +
+        'só é usada quando o livro existente não tem nenhuma.',
       access: 'member',
       body: createBookSchema,
       response: bookSchema,
       status: 201,
       errors: [400],
+    }),
+  },
+  '/books/covers': {
+    post: describe({
+      tag: BOOKS,
+      summary: 'Guarda a imagem de uma capa',
+      description:
+        'O corpo da requisição é a própria imagem, com até 10 MB. O endereço devolvido deve ser ' +
+        'enviado como `coverUrl` ao salvar o livro.',
+      access: 'member',
+      upload: COVER_TYPES,
+      response: uploadedCoverSchema,
+      status: 201,
+      errors: [400, 413, 429, 503],
     }),
   },
   '/books/open-library': {

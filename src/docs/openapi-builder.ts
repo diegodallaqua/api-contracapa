@@ -10,6 +10,8 @@ interface OperationOptions {
   /** Error statuses specific to the operation. The ones implied by `access` are added here. */
   errors?: number[];
   body?: z.ZodType;
+  /** Media types accepted by an endpoint that receives a file instead of JSON. */
+  upload?: string[];
   query?: z.ZodObject;
   response?: z.ZodType;
   status?: 200 | 201 | 204;
@@ -21,8 +23,9 @@ const ERROR_DESCRIPTIONS: Record<number, string> = {
   403: 'Sem permissão, conta de demonstração ou token CSRF inválido.',
   404: 'Recurso não encontrado.',
   409: 'Conflito com o estado atual dos dados.',
+  413: 'Arquivo grande demais.',
   429: 'Limite de requisições atingido.',
-  503: 'Open Library indisponível.',
+  503: 'Serviço externo indisponível: a Open Library ou o armazenamento das capas.',
 };
 
 export const errorSchema = z.object({
@@ -49,6 +52,11 @@ const jsonContent = (schema: z.ZodType, io: 'input' | 'output') => ({
   'application/json': { schema: toJsonSchema(schema, io) },
 });
 
+const fileContent = (mediaTypes: string[]) =>
+  Object.fromEntries(
+    mediaTypes.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
+  );
+
 function queryParameters(query: z.ZodObject) {
   return Object.entries(query.shape).map(([name, schema]) => ({
     name,
@@ -66,12 +74,14 @@ export function describe({
   access,
   errors = [],
   body,
+  upload,
   query,
   response,
   status = 200,
 }: OperationOptions) {
   const isPublic = access === 'public';
   const allErrors = [...new Set([...errors, ...(isPublic ? [] : [401, 403])])].sort();
+  const content = upload ? fileContent(upload) : body && jsonContent(body, 'input');
 
   return {
     tags: [tag],
@@ -79,7 +89,7 @@ export function describe({
     description,
     security: isPublic ? [] : [{ session: [], csrfToken: [] }],
     parameters: query && queryParameters(query),
-    requestBody: body && { required: true, content: jsonContent(body, 'input') },
+    requestBody: content && { required: true, content },
     responses: {
       [status]: {
         description: status === 204 ? 'Concluído, sem conteúdo.' : 'Sucesso.',

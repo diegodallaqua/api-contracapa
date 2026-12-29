@@ -3,6 +3,8 @@ import { normalizeText } from '../../shared/search-text.ts';
 import { PAGE_SIZE, type ListQuery } from '../../shared/validation.ts';
 import type { BookRepository } from './books.repository.ts';
 import type { Book, BookData, BookResult, CreateBookInput } from './books.schemas.ts';
+import { prepareCover } from './cover-image.ts';
+import type { CoverStorage } from './cover-storage.ts';
 import type { OpenLibraryClient } from './open-library.client.ts';
 
 const SEARCH_LIMIT = 10;
@@ -10,6 +12,7 @@ const SEARCH_LIMIT = 10;
 interface Dependencies {
   bookRepository: BookRepository;
   openLibrary: OpenLibraryClient;
+  coverStorage: CoverStorage;
 }
 
 /** The Open Library often lists the same work more than once, with small spelling differences. */
@@ -24,7 +27,7 @@ function withoutRepeatedWorks<Result extends BookResult>(results: Result[]): Res
   return [...works.values()];
 }
 
-export function createBookService({ bookRepository, openLibrary }: Dependencies) {
+export function createBookService({ bookRepository, openLibrary, coverStorage }: Dependencies) {
   async function ensureOpenLibraryIdIsFree(openLibraryId: string, bookId?: number): Promise<void> {
     const existing = await bookRepository.findByOpenLibraryId(openLibraryId);
     if (existing && existing.id !== bookId) {
@@ -35,10 +38,25 @@ export function createBookService({ bookRepository, openLibrary }: Dependencies)
     }
   }
 
-  async function ensureExists(id: number): Promise<void> {
-    if (!(await bookRepository.findById(id))) {
-      throw new AppError('notFound', 'BOOK_NOT_FOUND', 'Livro não encontrado.');
+  async function getBook(id: number): Promise<Book> {
+    const book = await bookRepository.findById(id);
+    if (!book) throw new AppError('notFound', 'BOOK_NOT_FOUND', 'Livro não encontrado.');
+    return book;
+  }
+
+  /** Readers only choose covers that they have sent, never an address from another site. */
+  function ensureWasUploaded(coverUrl: string): void {
+    if (!coverStorage.owns(coverUrl)) {
+      const message = 'Envie a imagem da capa novamente.';
+      throw new AppError('validation', 'UNKNOWN_COVER', message, { fields: { coverUrl: message } });
     }
+  }
+
+  /** Deletes an uploaded cover once no book shows it. */
+  async function discardCover(coverUrl: string | null): Promise<void> {
+    if (!coverUrl || !coverStorage.owns(coverUrl)) return;
+    if (await bookRepository.isCoverInUse(coverUrl)) return;
+    await coverStorage.remove(coverUrl);
   }
 
   return {
@@ -74,19 +92,34 @@ export function createBookService({ bookRepository, openLibrary }: Dependencies)
       return sameWork ?? bookRepository.create(book);
     },
 
-    /** Readers of the same work share one book, otherwise their comments would never meet. */
-    async createManually({ title, author, numberOfPages }: CreateBookInput): Promise<Book> {
+    /** Returns the address to be sent as `coverUrl` when saving a book. */
+    async uploadCover(file: unknown): Promise<string> {
+      return coverStorage.save(await prepareCover(file));
+    },
+
+    /**
+     * Readers of the same work share one book, otherwise their comments would never meet. The
+     * cover of a reader completes a book that has none, but never replaces the one it has.
+     */
+    async createManually(input: CreateBookInput): Promise<Book> {
+      const { title, author, numberOfPages, coverUrl } = input;
+      if (coverUrl) ensureWasUploaded(coverUrl);
+
       const sameWork = await bookRepository.findByTitleAndAuthor(title, author);
-      return (
-        sameWork ??
-        bookRepository.create({
+      if (!sameWork) {
+        return bookRepository.create({
           title,
           author,
+          coverUrl,
           suggestedNumberOfPages: numberOfPages,
-          coverUrl: null,
           openLibraryId: null,
-        })
-      );
+        });
+      }
+
+      if (coverUrl && !sameWork.coverUrl) return bookRepository.update(sameWork.id, { coverUrl });
+
+      await discardCover(coverUrl);
+      return sameWork;
     },
 
     async list({ search, page }: ListQuery): Promise<{ items: Book[]; total: number }> {
@@ -103,14 +136,18 @@ export function createBookService({ bookRepository, openLibrary }: Dependencies)
     },
 
     async update(id: number, changes: Partial<BookData>): Promise<Book> {
-      await ensureExists(id);
+      const { coverUrl: previousCover } = await getBook(id);
       if (changes.openLibraryId) await ensureOpenLibraryIdIsFree(changes.openLibraryId, id);
-      return bookRepository.update(id, changes);
+
+      const book = await bookRepository.update(id, changes);
+      if (book.coverUrl !== previousCover) await discardCover(previousCover);
+      return book;
     },
 
     async remove(id: number): Promise<void> {
-      await ensureExists(id);
+      const { coverUrl } = await getBook(id);
       await bookRepository.remove(id);
+      await discardCover(coverUrl);
     },
   };
 }
