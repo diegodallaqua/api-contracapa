@@ -4,6 +4,9 @@ API REST do **Contracapa**, um clube do livro à prova de spoiler: cada leitor r
 
 O front end fica no repositório `contracapa`.
 
+> [!IMPORTANT]
+> **Este projeto não é open source.** O repositório é público somente para fins de portfólio, e o código é propriedade intelectual do autor. Veja [Direitos autorais](#direitos-autorais).
+
 ## Tecnologias
 
 Node.js 24 (LTS), TypeScript em modo strict, Express 5, PostgreSQL, Prisma 7, Cloudflare R2, Zod, bcrypt e JWT. Testes com Vitest e Supertest. Documentação com OpenAPI/Swagger.
@@ -132,3 +135,11 @@ O progresso usado é sempre o que está salvo no banco. Comentários denunciados
 ## Integração contínua
 
 O workflow [`ci.yml`](.github/workflows/ci.yml) roda a cada pull request e a cada push na `main`: ESLint, Prettier, tipos, testes unitários, migrações, testes de integração e build. Para impedir a incorporação de um pull request com falhas, exija a verificação **Checks** nas regras de proteção da branch `main`, no GitHub.
+
+## Direitos autorais
+
+Copyright © 2026 Diego Dallaqua. Todos os direitos reservados.
+
+Este repositório é público somente para fins de portfólio. **O código não é open source** e continua sendo propriedade intelectual do autor. Ele não pode ser usado, copiado, modificado, distribuído ou vendido, no todo ou em parte, sem autorização prévia e por escrito.
+
+As únicas permissões são as previstas nos [Termos de Serviço do GitHub](https://docs.github.com/pt/site-policy/github-terms/github-terms-of-service) para repositórios públicos: ver o código e criar um fork dentro da plataforma. As bibliotecas de terceiros mantêm as próprias licenças.
