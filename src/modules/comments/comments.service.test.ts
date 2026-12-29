@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildComment, buildReading } from '../../../tests/support/builders.ts';
+import { buildComment, buildReading, buildUser } from '../../../tests/support/builders.ts';
 import { fake } from '../../../tests/support/fake.ts';
 import type { ReadingRepository } from '../readings/readings.repository.ts';
 import type { CommentRepository, StoredComment } from './comments.repository.ts';
@@ -7,6 +7,7 @@ import { createCommentService } from './comments.service.ts';
 
 const READER = 1;
 const READING = 10;
+const reader = buildUser({ id: READER });
 
 function createService(
   comments: Partial<CommentRepository>,
@@ -32,7 +33,7 @@ describe('getDiscussion', () => {
       buildComment({ id: 4, page: 226 }),
     );
 
-    const discussion = await service.getDiscussion(READER, READING);
+    const discussion = await service.getDiscussion(reader, READING);
 
     expect(discussion.comments.map(({ id }) => id)).toEqual([1, 2]);
     expect(discussion.lockedCount).toBe(2);
@@ -43,7 +44,7 @@ describe('getDiscussion', () => {
       buildComment({ id: 987, page: 226, authorName: 'Marina Prado', text: 'O final do livro' }),
     );
 
-    const discussion = await service.getDiscussion(READER, READING);
+    const discussion = await service.getDiscussion(reader, READING);
 
     expect(discussion).toEqual({ comments: [], lockedCount: 1 });
   });
@@ -55,7 +56,7 @@ describe('getDiscussion', () => {
       buildComment({ id: 3, page: 50 }),
     );
 
-    const discussion = await service.getDiscussion(READER, READING);
+    const discussion = await service.getDiscussion(reader, READING);
 
     expect(discussion.comments.map(({ id }) => id)).toEqual([3]);
     expect(discussion.lockedCount).toBe(0);
@@ -64,16 +65,27 @@ describe('getDiscussion', () => {
   it('shows and identifies the own comments, even ahead of the current page', async () => {
     const service = withComments(buildComment({ id: 1, page: 250, authorId: READER }));
 
-    const discussion = await service.getDiscussion(READER, READING);
+    const discussion = await service.getDiscussion(reader, READING);
 
     expect(discussion.comments).toMatchObject([{ id: 1, isOwn: true }]);
     expect(discussion.lockedCount).toBe(0);
   });
 
+  it('asks only for fictional comments in the demo, which anyone can open', async () => {
+    const listByBook = vi.fn().mockResolvedValue([]);
+    const service = createService({ listByBook });
+
+    await service.getDiscussion(buildUser({ id: READER, type: 'demo' }), READING);
+    expect(listByBook).toHaveBeenLastCalledWith(100, READER, { onlyFictional: true });
+
+    await service.getDiscussion(reader, READING);
+    expect(listByBook).toHaveBeenLastCalledWith(100, READER, { onlyFictional: false });
+  });
+
   it('refuses a reading that is not on the shelf of the reader', async () => {
     const service = createService({}, { findOwned: vi.fn().mockResolvedValue(null) });
 
-    await expect(service.getDiscussion(READER, READING)).rejects.toMatchObject({
+    await expect(service.getDiscussion(reader, READING)).rejects.toMatchObject({
       kind: 'notFound',
       code: 'READING_NOT_FOUND',
     });

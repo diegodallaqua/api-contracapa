@@ -202,7 +202,7 @@ export const openApiDocument = buildDocument({
       summary: 'Lista os comentários liberados e conta os bloqueados',
       description:
         'O filtro usa o progresso salvo no banco. Nada sobre os comentários bloqueados é enviado ' +
-        'além da quantidade.',
+        'além da quantidade. A conta de demonstração só recebe comentários de contas fictícias.',
       access: 'session',
       response: discussionSchema,
       errors: [404],

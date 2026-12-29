@@ -1,9 +1,14 @@
 import { z } from 'zod';
+import { FICTIONAL_EMAIL_SUFFIX } from '../users/user.ts';
 import { emailField, nameField, passwordField, userSchema } from '../users/users.schemas.ts';
 
 export const registerSchema = z.object({
   name: nameField,
-  email: emailField,
+  // The public demo shows the comments of these accounts, so readers cannot sign up as one.
+  email: emailField.refine(
+    (value) => !value.endsWith(FICTIONAL_EMAIL_SUFFIX),
+    'Informe um e-mail válido.',
+  ),
   password: passwordField,
 });
 

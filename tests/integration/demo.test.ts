@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testDatabaseUrl } from './support/database.ts';
-import { createTestApi, type Client } from './support/test-api.ts';
+import { createTestApi, PASSWORD, type Client } from './support/test-api.ts';
 
 const api = createTestApi();
 
@@ -107,5 +107,56 @@ describe('demo shelf', () => {
       expect(status).toBe(403);
       expect(body.error.code).toBe('DEMO_ACCOUNT');
     }
+  });
+
+  it('never shows or counts what real readers wrote, not even on the last page', async () => {
+    const visitor = await openDemo();
+    const { body: shelf } = await visitor.get('/api/readings');
+    const readDiscussions = () =>
+      Promise.all(
+        shelf.map(async ({ id }: { id: number }) => {
+          const { body } = await visitor.get(`/api/readings/${id}/comments`).expect(200);
+          return body;
+        }),
+      );
+    const original = await readDiscussions();
+
+    const reader = await api.signUp('Leitora Real');
+    for (const { book, numberOfPages } of shelf) {
+      const { body: reading } = await reader
+        .post('/api/readings')
+        .send({ bookId: book.id, numberOfPages })
+        .expect(201);
+      await api.publish(reader, reading.id, { page: 1, text: 'Comecei hoje.' });
+      await api.publish(reader, reading.id, { page: numberOfPages, text: 'Terminei.' });
+    }
+    expect(await readDiscussions()).toEqual(original);
+
+    for (const { id, numberOfPages } of shelf) {
+      await visitor.patch(`/api/readings/${id}`).send({ currentPage: numberOfPages }).expect(200);
+    }
+    const finished = await readDiscussions();
+    expect(finished.flatMap(({ comments }) => comments)).toHaveLength(5);
+  });
+
+  it('leaves nobody out for readers with an account', async () => {
+    const author = await api.signUp('Autora Real');
+    await api.publish(author, await api.startReading(author), { page: 1, text: 'Comecei hoje.' });
+
+    const reader = await api.signUp('Outro Leitor');
+    const reading = await api.startReading(reader, { currentPage: 256 });
+    const { text } = await reader.get(`/api/readings/${reading}/comments`).expect(200);
+
+    expect(text).toContain('Autora Real');
+    expect(text).toContain('Rafael Nogueira');
+  });
+
+  it('refuses sign-ups that would pass for a fictional reader', async () => {
+    const { status, body } = await request(api.app)
+      .post('/api/auth/register')
+      .send({ name: 'Rafael Nogueira', email: 'Outro.Rafael@Demo.Invalid', password: PASSWORD });
+
+    expect(status).toBe(400);
+    expect(body.error.fields).toEqual({ email: 'Informe um e-mail válido.' });
   });
 });

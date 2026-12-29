@@ -126,7 +126,7 @@ O progresso usado é sempre o que está salvo no banco. Comentários denunciados
 - Excluir a conta ou trocar a senha encerra todas as sessões do usuário.
 - As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas tem um limite igual, contado à parte.
 - Das imagens enviadas, só é publicada a versão regravada pela API, sem metadados como o local da foto. Leitores não podem usar como capa um endereço de outro site.
-- A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso.
+- A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso. Ela mostra apenas os comentários de contas fictícias, nunca os de leitores reais, e o tipo dela não pode ser alterado.
 - Os logs não registram corpo, cookies nem texto de busca.
 
 ## Integração contínua

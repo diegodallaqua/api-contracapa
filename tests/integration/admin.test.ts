@@ -51,6 +51,30 @@ describe('users', () => {
     await login(emailOf('Clara Mendes'), PASSWORD).expect(401);
     await login(emailOf('Clara Mendes'), 'uma senha nova').expect(200);
   });
+
+  it('keep the type of the demo account, which anyone can open', async () => {
+    const demoType = await api.prisma.userType.findFirstOrThrow({ where: { name: 'demo' } });
+    const { id } = await api.prisma.user.update({
+      where: { email: emailOf('Clara Mendes') },
+      data: { userTypeId: demoType.id },
+    });
+    const visitor = request.agent(api.app);
+    await visitor.post('/api/auth/demo').expect(200);
+
+    for (const type of ['admin', 'reader']) {
+      const { status, body } = await admin.patch(`/api/admin/users/${id}`).send({ type });
+
+      expect(status).toBe(409);
+      expect(body.error.code).toBe('DEMO_TYPE_LOCKED');
+    }
+    await visitor.get('/api/admin/users').expect(403);
+
+    const { body: edited } = await admin
+      .patch(`/api/admin/users/${id}`)
+      .send({ name: 'Clara M.', email: 'clara.m@demo.invalid', password: 'uma senha nova' })
+      .expect(200);
+    expect(edited).toMatchObject({ name: 'Clara M.', email: 'clara.m@demo.invalid', type: 'demo' });
+  });
 });
 
 describe('books', () => {

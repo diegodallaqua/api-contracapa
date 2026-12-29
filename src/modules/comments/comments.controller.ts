@@ -8,7 +8,7 @@ export function createCommentController(commentService: CommentService) {
   return {
     listByReading: async (req, res) => {
       const { id } = parse(idParam, req.params);
-      res.json(await commentService.getDiscussion(currentUser(req).id, id));
+      res.json(await commentService.getDiscussion(currentUser(req), id));
     },
 
     publish: async (req, res) => {

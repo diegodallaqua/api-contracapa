@@ -35,6 +35,17 @@ export function createUserService({ userRepository, passwordHasher }: Dependenci
     }
   }
 
+  /** Anyone can open the demo account, so every visitor would get what a new type allows. */
+  function ensureIsNotDemo(user: User): void {
+    if (user.type === 'demo') {
+      throw new AppError(
+        'conflict',
+        'DEMO_TYPE_LOCKED',
+        'O tipo da conta de demonstração não pode ser alterado.',
+      );
+    }
+  }
+
   return {
     list(query: ListQuery): Promise<{ items: User[]; total: number }> {
       return userRepository.list(query);
@@ -48,6 +59,7 @@ export function createUserService({ userRepository, passwordHasher }: Dependenci
     async update(id: number, { password, ...changes }: UpdateUserInput): Promise<User> {
       const user = await getUser(id);
 
+      if (changes.type) ensureIsNotDemo(user);
       if (changes.email && changes.email !== user.email) await ensureEmailIsFree(changes.email);
       if (changes.type && changes.type !== 'admin') await ensureIsNotLastAdmin(user);
 

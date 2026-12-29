@@ -1,5 +1,6 @@
 import { AppError } from '../../shared/app-error.ts';
 import type { ReadingRepository } from '../readings/readings.repository.ts';
+import type { User } from '../users/user.ts';
 import type { CommentRepository, StoredComment } from './comments.repository.ts';
 import type {
   CommentDto,
@@ -66,11 +67,14 @@ export function createCommentService({ commentRepository, readingRepository }: D
 
   return {
     /** The progress always comes from the database, never from the client. */
-    async getDiscussion(userId: number, readingId: number): Promise<Discussion> {
+    async getDiscussion({ id: userId, type }: User, readingId: number): Promise<Discussion> {
       const reading = await getOwnReading(userId, readingId);
       const viewer = createViewer(userId, reading);
 
-      const comments = await commentRepository.listByBook(reading.book.id, userId);
+      const comments = await commentRepository.listByBook(reading.book.id, userId, {
+        // Visitors open the demo without an account, so it leaves out what real readers wrote.
+        onlyFictional: type === 'demo',
+      });
       const notReported = comments.filter((comment) => !comment.isReportedByViewer);
       const unlocked = notReported.filter((comment) => isUnlocked(comment, viewer));
 

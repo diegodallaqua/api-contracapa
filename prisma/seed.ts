@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { DEMO_SHELF } from '../src/modules/auth/demo-shelf.ts';
 import { calculatePosition } from '../src/modules/comments/spoiler-rule.ts';
-import type { UserType } from '../src/modules/users/user.ts';
+import { FICTIONAL_EMAIL_SUFFIX, type UserType } from '../src/modules/users/user.ts';
 import { emailField, nameField, passwordField } from '../src/modules/users/users.schemas.ts';
 import { createPrismaClient } from '../src/shared/database.ts';
 import { createPasswordHasher } from '../src/shared/password-hasher.ts';
@@ -91,7 +91,7 @@ async function createUser(type: UserType, name: string, email: string, password:
 
 /** Nobody signs in to the fictional accounts, so their passwords are random and never shown. */
 function createFictionalUser(type: UserType, name: string) {
-  const email = `${name.toLowerCase().replace(' ', '.')}@demo.invalid`;
+  const email = `${name.toLowerCase().replace(' ', '.')}${FICTIONAL_EMAIL_SUFFIX}`;
   return createUser(type, name, email, randomBytes(24).toString('base64url'));
 }
 

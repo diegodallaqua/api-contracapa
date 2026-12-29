@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.ts';
 import { PAGE_SIZE } from '../../shared/validation.ts';
+import { FICTIONAL_EMAIL_SUFFIX } from '../users/user.ts';
 import type { CommentListQuery, ModeratedComment } from './comments.schemas.ts';
 import type { PlacedComment } from './spoiler-rule.ts';
 
@@ -41,10 +42,22 @@ const toStoredComment = ({ reading, reports, position, ...row }: CommentRow): St
 
 export function createCommentRepository(prisma: PrismaClient) {
   return {
-    /** Every comment of the book, in reading order. Hiding spoilers is up to the service. */
-    async listByBook(bookId: number, viewerId: number): Promise<StoredComment[]> {
+    /**
+     * Every comment of the book, or only those of the fictional accounts, in reading order. Hiding
+     * spoilers is up to the service.
+     */
+    async listByBook(
+      bookId: number,
+      viewerId: number,
+      { onlyFictional }: { onlyFictional: boolean },
+    ): Promise<StoredComment[]> {
       const rows = await prisma.comment.findMany({
-        where: { reading: { bookId } },
+        where: {
+          reading: {
+            bookId,
+            ...(onlyFictional && { user: { email: { endsWith: FICTIONAL_EMAIL_SUFFIX } } }),
+          },
+        },
         include: includeFor(viewerId),
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       });

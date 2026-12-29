@@ -64,6 +64,23 @@ describe('update', () => {
       code: 'EMAIL_IN_USE',
     });
   });
+
+  it('never changes the type of the demo account, only its other data', async () => {
+    const demoUser = buildUser({ type: 'demo' });
+    const update = vi.fn().mockResolvedValue(demoUser);
+    const service = createService({ findById: vi.fn().mockResolvedValue(demoUser), update });
+
+    for (const type of ['admin', 'reader'] as const) {
+      await expect(service.update(1, { name: 'Clara M.', type })).rejects.toMatchObject({
+        kind: 'conflict',
+        code: 'DEMO_TYPE_LOCKED',
+      });
+    }
+    expect(update).not.toHaveBeenCalled();
+
+    await service.update(1, { name: 'Clara M.' });
+    expect(update).toHaveBeenCalledWith(1, { name: 'Clara M.' });
+  });
 });
 
 describe('last administrator', () => {
