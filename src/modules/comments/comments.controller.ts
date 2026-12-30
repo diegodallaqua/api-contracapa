@@ -3,12 +3,22 @@ import { idParam, PAGE_SIZE, parse } from '../../shared/validation.ts';
 import { currentUser } from '../auth/guards.ts';
 import { commentListQuery, createAnyCommentSchema, saveCommentSchema } from './comments.schemas.ts';
 import type { CommentService } from './comments.service.ts';
+import type { DiscussionChannel } from './discussion-channel.ts';
 
-export function createCommentController(commentService: CommentService) {
+export function createCommentController(
+  commentService: CommentService,
+  discussionChannel: DiscussionChannel,
+) {
   return {
     listByReading: async (req, res) => {
       const { id } = parse(idParam, req.params);
       res.json(await commentService.getDiscussion(currentUser(req), id));
+    },
+
+    follow: async (req, res) => {
+      const { id } = parse(idParam, req.params);
+      const bookId = await commentService.getDiscussedBook(currentUser(req).id, id);
+      discussionChannel.connect(bookId, res);
     },
 
     publish: async (req, res) => {

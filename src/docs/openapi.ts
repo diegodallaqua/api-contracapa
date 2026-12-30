@@ -217,6 +217,19 @@ export const openApiDocument = buildDocument({
       errors: [400, 404],
     }),
   },
+  '/readings/{id}/comments/events': {
+    get: describe({
+      tag: COMMENTS,
+      summary: 'Avisa em tempo real que a discussão mudou',
+      description:
+        'A conexão fica aberta e usa Server-Sent Events. O aviso não diz o que mudou, para não ' +
+        'revelar nada: quem o recebe lista os comentários de novo. A cada 30 segundos chega ' +
+        'também `data: alive`, sinal de que a conexão continua de pé.',
+      access: 'session',
+      event: 'data: changed\n\n',
+      errors: [404],
+    }),
+  },
   '/comments/{id}': {
     patch: describe({
       tag: COMMENTS,

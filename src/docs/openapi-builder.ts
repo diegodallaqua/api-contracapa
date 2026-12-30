@@ -14,6 +14,8 @@ interface OperationOptions {
   upload?: string[];
   query?: z.ZodObject;
   response?: z.ZodType;
+  /** The endpoint answers with Server-Sent Events, and this is what one of them looks like. */
+  event?: string;
   status?: 200 | 201 | 204;
 }
 
@@ -57,6 +59,10 @@ const fileContent = (mediaTypes: string[]) =>
     mediaTypes.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
   );
 
+const eventContent = (example: string) => ({
+  'text/event-stream': { schema: { type: 'string' }, example },
+});
+
 function queryParameters(query: z.ZodObject) {
   return Object.entries(query.shape).map(([name, schema]) => ({
     name,
@@ -77,6 +83,7 @@ export function describe({
   upload,
   query,
   response,
+  event,
   status = 200,
 }: OperationOptions) {
   const isPublic = access === 'public';
@@ -94,6 +101,7 @@ export function describe({
       [status]: {
         description: status === 204 ? 'Concluído, sem conteúdo.' : 'Sucesso.',
         ...(response && { content: jsonContent(response, 'output') }),
+        ...(event && { content: eventContent(event) }),
       },
       ...Object.fromEntries(
         allErrors.map((error) => [

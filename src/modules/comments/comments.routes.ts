@@ -6,6 +6,7 @@ export function createCommentRoutes(controller: CommentController, guards: Guard
   const router = Router();
 
   router.get('/readings/:id/comments', guards.signedIn, controller.listByReading);
+  router.get('/readings/:id/comments/events', guards.signedIn, controller.follow);
   router.post('/readings/:id/comments', guards.member, controller.publish);
   router.patch('/comments/:id', guards.member, controller.updateOwn);
   router.delete('/comments/:id', guards.member, controller.removeOwn);
