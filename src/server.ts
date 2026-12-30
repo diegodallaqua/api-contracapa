@@ -6,6 +6,7 @@ import {
   disabledCoverStorage,
 } from './modules/books/cover-storage.ts';
 import { createOpenLibraryClient } from './modules/books/open-library.client.ts';
+import { createDiscussionChannel } from './modules/comments/discussion-channel.ts';
 import { createPrismaClient } from './shared/database.ts';
 import { createLogger } from './shared/logger.ts';
 
@@ -24,8 +25,9 @@ const coverStorage = env.R2
       logger,
     })
   : disabledCoverStorage;
+const discussionChannel = createDiscussionChannel();
 
-const app = createApp({ env, logger, prisma, openLibrary, coverStorage });
+const app = createApp({ env, logger, prisma, openLibrary, coverStorage, discussionChannel });
 const server = app.listen(env.PORT, (error) => {
   if (error) throw error;
   logger.info(`API ready at http://localhost:${env.PORT}/api, documented at /docs`);
@@ -35,6 +37,7 @@ const server = app.listen(env.PORT, (error) => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     logger.info(`${signal} received, shutting down`);
+    discussionChannel.close();
     server.close(() => void prisma.$disconnect());
   });
 }

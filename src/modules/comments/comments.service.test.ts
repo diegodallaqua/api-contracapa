@@ -1,13 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildComment, buildReading, buildUser } from '../../../tests/support/builders.ts';
 import { fake } from '../../../tests/support/fake.ts';
 import type { ReadingRepository } from '../readings/readings.repository.ts';
 import type { CommentRepository, StoredComment } from './comments.repository.ts';
 import { createCommentService } from './comments.service.ts';
+import type { DiscussionChannel } from './discussion-channel.ts';
 
 const READER = 1;
 const READING = 10;
 const reader = buildUser({ id: READER });
+const notify = vi.fn();
+
+beforeEach(() => notify.mockClear());
 
 function createService(
   comments: Partial<CommentRepository>,
@@ -18,6 +22,7 @@ function createService(
   return createCommentService({
     commentRepository: fake<CommentRepository>(comments),
     readingRepository: fake<ReadingRepository>(readings),
+    discussionChannel: fake<DiscussionChannel>({ notify }),
   });
 }
 
@@ -154,7 +159,10 @@ describe('own comments', () => {
 describe('moderation', () => {
   it('lets an administrator edit a comment of any reader', async () => {
     const update = vi.fn().mockResolvedValue(buildComment());
-    const service = createService({ findById: vi.fn().mockResolvedValue(buildComment()), update });
+    const service = createService({
+      findById: vi.fn().mockResolvedValue(buildComment({ id: 5 })),
+      update,
+    });
 
     await service.updateAny(99, 5, { page: 129, text: 'Sem spoiler.' });
 
@@ -170,5 +178,47 @@ describe('moderation', () => {
     await expect(
       service.createForReading(99, { readingId: READING, page: 101, text: 'Oi' }),
     ).rejects.toMatchObject({ code: 'PAGE_OUT_OF_RANGE' });
+  });
+});
+
+describe('notices to who has the book open', () => {
+  const input = { page: 34, text: 'Nova versão.' };
+  const service = createService(
+    {
+      findById: vi.fn().mockResolvedValue(buildComment({ authorId: READER, bookId: 100 })),
+      create: vi.fn().mockResolvedValue(buildComment({ bookId: 100 })),
+      update: vi.fn().mockResolvedValue(buildComment({ bookId: 100 })),
+      remove: vi.fn().mockResolvedValue(undefined),
+    },
+    {
+      findOwned: vi.fn().mockResolvedValue(buildReading()),
+      findById: vi.fn().mockResolvedValue(buildReading()),
+    },
+  );
+
+  it.each([
+    ['publishes', () => service.publish(READER, READING, input)],
+    ['edits', () => service.updateOwn(READER, 5, input)],
+    ['deletes', () => service.removeOwn(READER, 5)],
+    [
+      'publishes for a reader',
+      () => service.createForReading(99, { readingId: READING, ...input }),
+    ],
+    ['edits as administrator', () => service.updateAny(99, 5, input)],
+    ['deletes as administrator', () => service.removeAny(99, 5)],
+  ])('are sent once when somebody %s', async (_action, change) => {
+    await change();
+
+    expect(notify.mock.calls).toEqual([[100]]);
+  });
+
+  it('are not sent when the change is refused', async () => {
+    const outside = { page: 257, text: 'Fora do livro.' };
+
+    await expect(service.publish(READER, READING, outside)).rejects.toThrow();
+    await expect(service.updateOwn(READER, 5, outside)).rejects.toThrow();
+    await expect(service.removeOwn(READER + 1, 5)).rejects.toThrow();
+
+    expect(notify).not.toHaveBeenCalled();
   });
 });

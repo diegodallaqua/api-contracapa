@@ -5,6 +5,7 @@ import { createApp } from '../../../src/app.ts';
 import { loadEnv } from '../../../src/config/env.ts';
 import { disabledCoverStorage } from '../../../src/modules/books/cover-storage.ts';
 import type { OpenLibraryClient } from '../../../src/modules/books/open-library.client.ts';
+import { createDiscussionChannel } from '../../../src/modules/comments/discussion-channel.ts';
 import { createPrismaClient } from '../../../src/shared/database.ts';
 import { createLogger } from '../../../src/shared/logger.ts';
 import { fake } from '../../support/fake.ts';
@@ -50,6 +51,7 @@ export function createTestApi({
     prisma,
     openLibrary: fake<OpenLibraryClient>(openLibrary),
     coverStorage,
+    discussionChannel: createDiscussionChannel(),
     authRateLimit,
     uploadRateLimit,
   };

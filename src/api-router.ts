@@ -17,6 +17,7 @@ import { createCommentController } from './modules/comments/comments.controller.
 import { createCommentRepository } from './modules/comments/comments.repository.ts';
 import { createCommentRoutes } from './modules/comments/comments.routes.ts';
 import { createCommentService } from './modules/comments/comments.service.ts';
+import type { DiscussionChannel } from './modules/comments/discussion-channel.ts';
 import { createReadingController } from './modules/readings/readings.controller.ts';
 import { createReadingRepository } from './modules/readings/readings.repository.ts';
 import { createReadingRoutes } from './modules/readings/readings.routes.ts';
@@ -37,6 +38,7 @@ export interface ApiDependencies {
   prisma: PrismaClient;
   openLibrary: OpenLibraryClient;
   coverStorage: CoverStorage;
+  discussionChannel: DiscussionChannel;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
   /** Covers accepted per address every 15 minutes. */
@@ -49,6 +51,7 @@ export function createApiRouter({
   prisma,
   openLibrary,
   coverStorage,
+  discussionChannel,
   authRateLimit = 30,
   uploadRateLimit = 30,
 }: ApiDependencies): Router {
@@ -73,7 +76,11 @@ export function createApiRouter({
   });
   const bookService = createBookService({ bookRepository, openLibrary, coverStorage });
   const readingService = createReadingService({ readingRepository, bookRepository });
-  const commentService = createCommentService({ commentRepository, readingRepository });
+  const commentService = createCommentService({
+    commentRepository,
+    readingRepository,
+    discussionChannel,
+  });
   const reportService = createReportService({
     reportRepository,
     commentRepository,
@@ -96,7 +103,9 @@ export function createApiRouter({
     createBookRoutes(createBookController(bookService), guards, createRateLimit(uploadRateLimit)),
   );
   router.use(createReadingRoutes(createReadingController(readingService), guards));
-  router.use(createCommentRoutes(createCommentController(commentService), guards));
+  router.use(
+    createCommentRoutes(createCommentController(commentService, discussionChannel), guards),
+  );
   router.use(createReportRoutes(createReportController(reportService), guards));
 
   return router;
