@@ -1,15 +1,113 @@
+<div align="center">
+
 # API do Contracapa
 
-API REST do **Contracapa**, um clube do livro à prova de spoiler: cada leitor registra em que página está e só recebe os comentários feitos até o ponto do livro que já alcançou.
+### A regra que impede o spoiler mora aqui.
 
-O front end fica no repositório `contracapa`.
+API REST do **Contracapa**, um clube do livro em que cada leitor<br />só recebe os comentários feitos até o ponto do livro que já alcançou.
 
-> [!IMPORTANT]
-> **Este projeto não é open source.** O repositório é público somente para fins de portfólio, e o código é propriedade intelectual do autor. Veja [Direitos autorais](#direitos-autorais).
+[![CI](https://github.com/diegodallaqua/api-contracapa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/diegodallaqua/api-contracapa/actions/workflows/ci.yml)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-2F5D46?logo=nodedotjs&logoColor=white)
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-2F5D46?logo=typescript&logoColor=white)
+![Express 5](https://img.shields.io/badge/Express-5-2F5D46?logo=express&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma_7-2F5D46?logo=postgresql&logoColor=white)
+![OpenAPI](https://img.shields.io/badge/docs-OpenAPI-C4622D?logo=openapiinitiative&logoColor=white)
+
+**[Acessar o site](https://clubecontracapa.vercel.app)** · **[Documentação interativa](https://api-contracapa.onrender.com/docs/)** · **[Repositório do front end](https://github.com/diegodallaqua/contracapa)**
+
+</div>
+
+> [!TIP]
+> A API usa um plano gratuito, por isso o primeiro acesso pode demorar cerca de um minuto.
+
+**Este projeto não é open source.** O repositório é público somente para fins de portfólio. Veja [Direitos autorais](#direitos-autorais).
+
+## Destaques
+
+- **Spoiler filtrado no servidor.** O navegador nunca recebe texto, autor ou página de um comentário bloqueado, apenas a quantidade.
+- **Edições diferentes, mesma conversa.** Leitores e comentários são comparados pela posição no livro, não pelo número da página.
+- **Segurança em camadas.** Sessão em cookie `HttpOnly`, proteção contra CSRF, limite de requisições e permissões por papel.
+- **Documentação que não envelhece.** O documento OpenAPI é gerado dos mesmos schemas do Zod que validam as requisições.
+- **Cerca de 150 testes.** As regras de negócio são testadas isoladamente, e as rotas, em um PostgreSQL real.
+- **Falhas externas previstas.** Se a Open Library estiver fora do ar, o livro ainda pode ser cadastrado manualmente.
+
+## Como o spoiler é evitado
+
+```mermaid
+flowchart LR
+    A[Leitor abre a discussão] --> B[API lê o progresso salvo no banco]
+    B --> C{Comentário é do leitor<br/>ou está até a posição dele?}
+    C -- Sim --> D[Envia o comentário]
+    C -- Não --> E[Soma 1 aos bloqueados]
+```
+
+A posição é `(página - 1) / total de páginas da edição`. Por exemplo, um comentário na página 142 de uma edição de 256 fica em 55% do livro. Quem lê uma edição de 300 páginas o vê a partir da página 167.
+
+O progresso usado é sempre o que está salvo no banco, nunca um valor enviado pelo navegador. Comentários denunciados deixam de aparecer para quem denunciou. A regra fica em [`spoiler-rule.ts`](src/modules/comments/spoiler-rule.ts).
 
 ## Tecnologias
 
-Node.js 24 (LTS), TypeScript em modo strict, Express 5, PostgreSQL, Prisma 7, Cloudflare R2, Zod, bcrypt e JWT. Testes com Vitest e Supertest. Documentação com OpenAPI/Swagger.
+| Área      | Ferramentas                                            |
+| --------- | ------------------------------------------------------ |
+| Servidor  | Node.js 24 (LTS), Express 5, TypeScript em modo strict |
+| Dados     | PostgreSQL, Prisma 7, Cloudflare R2 para as capas      |
+| Segurança | JWT, bcrypt, Zod                                       |
+| Testes    | Vitest, Supertest                                      |
+| Qualidade | ESLint, Prettier, GitHub Actions a cada pull request   |
+| Deploy    | Render, com migrações aplicadas no build               |
+
+## Arquitetura
+
+Monólito modular organizado por domínio. Cada módulo tem as mesmas camadas, e cada camada só conhece a seguinte:
+
+```mermaid
+flowchart LR
+    R[routes<br/>endpoints e permissões] --> C[controller<br/>HTTP e validação]
+    C --> S[service<br/>regras de negócio]
+    S --> P[repository<br/>acesso ao banco]
+    P --> D[(PostgreSQL)]
+```
+
+```text
+src/
+├── server.ts             inicia o processo
+├── app.ts                middlewares globais
+├── api-router.ts         monta os módulos e as dependências entre eles
+├── config/               variáveis de ambiente validadas
+├── docs/                 documento OpenAPI, gerado a partir dos schemas do Zod
+├── modules/
+│   ├── auth/             cadastro, login, sessão e permissões
+│   ├── users/
+│   ├── books/            catálogo local, capas e cliente da Open Library
+│   ├── readings/         estante e progresso
+│   ├── comments/         comentários e regra de spoiler
+│   └── reports/          denúncias
+└── shared/               erros, validação, logs e banco
+```
+
+### Modelo de dados
+
+```mermaid
+erDiagram
+    user_type ||--o{ users : classifica
+    users ||--o{ reading : tem
+    book ||--o{ reading : aparece_em
+    reading ||--o{ comment : recebe
+    comment ||--o{ report : recebe
+    users ||--o{ report : faz
+```
+
+A leitura (`reading`) liga o usuário ao livro e guarda o total de páginas da edição dele e a página atual. É o que permite comparar edições diferentes.
+
+## Segurança
+
+- A sessão é um JWT com expiração em cookie `HttpOnly`, `Secure` e `SameSite`. O `Secure` só é dispensado com `NODE_ENV=development` ou `test`.
+- Toda escrita autenticada exige o cabeçalho `X-CSRF-Token`, com o valor devolvido ao abrir a sessão, e a origem da requisição é conferida.
+- Excluir a conta ou trocar a senha encerra todas as sessões do usuário.
+- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas tem um limite igual, contado à parte.
+- Das imagens enviadas, só é publicada a versão regravada pela API, sem metadados como o local da foto. Leitores não podem usar como capa um endereço de outro site.
+- A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso. Ela mostra apenas os comentários de contas fictícias, nunca os de leitores reais, e o tipo dela não pode ser alterado.
+- Os logs não registram corpo, cookies nem texto de busca.
 
 ## Como rodar
 
@@ -22,7 +120,7 @@ Requisitos: Node.js 24 ou mais recente e um servidor PostgreSQL (desenvolvido co
    CREATE DATABASE contracapa_test;
    ```
 
-2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`. As variáveis `R2_*` ativam o [envio de capas](#capas-no-cloudflare-r2) e podem ficar para depois.
+2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`. As variáveis `R2_*` ativam o envio de capas e podem ficar para depois.
 
 3. Instale as dependências, aplique as migrações e crie os dados iniciais:
 
@@ -42,7 +140,10 @@ A API responde em `http://localhost:3333/api`, e a documentação interativa fic
 
 O seed cria o administrador definido no `.env` e a estante de demonstração, aberta pelo link "Explorar estante de demonstração" do front end. Ele pode ser executado de novo sem duplicar nada.
 
-## Capas no Cloudflare R2
+<details>
+<summary><strong>Capas no Cloudflare R2</strong></summary>
+
+<br />
 
 A imagem escolhida ao cadastrar um livro vai do navegador para a API, que a reduz para no máximo 400 x 600 px, converte para WebP, remove os metadados e a guarda em um bucket do [Cloudflare R2](https://developers.cloudflare.com/r2/). O banco guarda somente o endereço público. As capas da Open Library continuam sendo exibidas a partir do site dela.
 
@@ -69,7 +170,12 @@ Não é preciso configurar CORS no bucket, porque o navegador só lê as imagens
 UPDATE book SET cover_url = replace(cover_url, 'https://endereco-antigo', 'https://endereco-novo');
 ```
 
-## Scripts
+</details>
+
+<details>
+<summary><strong>Scripts</strong></summary>
+
+<br />
 
 | Comando                    | O que faz                                             |
 | -------------------------- | ----------------------------------------------------- |
@@ -88,49 +194,7 @@ UPDATE book SET cover_url = replace(cover_url, 'https://endereco-antigo', 'https
 
 Os testes de integração **apagam todos os dados** do banco indicado em `TEST_DATABASE_URL`. Por segurança, eles só rodam se o nome do banco contiver `test`.
 
-## Arquitetura
-
-Monólito modular organizado por domínio. Cada módulo tem as mesmas camadas, e cada camada só conhece a seguinte:
-
-```text
-src/
-├── server.ts             inicia o processo
-├── app.ts                middlewares globais
-├── api-router.ts         monta os módulos e as dependências entre eles
-├── config/               variáveis de ambiente validadas
-├── docs/                 documento OpenAPI, gerado a partir dos schemas do Zod
-├── modules/
-│   ├── auth/             cadastro, login, sessão e permissões
-│   ├── users/
-│   ├── books/            catálogo local, capas e cliente da Open Library
-│   ├── readings/         estante e progresso
-│   ├── comments/         comentários e regra de spoiler
-│   └── reports/          denúncias
-└── shared/               erros, validação, logs e banco
-```
-
-| Camada       | Responsabilidade                                     |
-| ------------ | ---------------------------------------------------- |
-| `routes`     | Endpoints e permissões                               |
-| `controller` | Requisição e resposta HTTP, com validação da entrada |
-| `service`    | Regras de negócio                                    |
-| `repository` | Acesso ao banco                                      |
-
-### Regra de spoiler
-
-Fica em [`spoiler-rule.ts`](src/modules/comments/spoiler-rule.ts). A posição de um leitor ou de um comentário é `(página - 1) / total de páginas da edição`, o que permite comparar edições diferentes. O leitor recebe os próprios comentários e os de posição menor ou igual à sua. Dos demais, a API informa somente a quantidade.
-
-O progresso usado é sempre o que está salvo no banco. Comentários denunciados deixam de aparecer para quem denunciou.
-
-## Segurança
-
-- A sessão é um JWT com expiração em cookie `HttpOnly`, `Secure` e `SameSite`. O `Secure` só é dispensado com `NODE_ENV=development` ou `test`.
-- Toda escrita autenticada exige o cabeçalho `X-CSRF-Token`, com o valor devolvido ao abrir a sessão, e a origem da requisição é conferida.
-- Excluir a conta ou trocar a senha encerra todas as sessões do usuário.
-- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas tem um limite igual, contado à parte.
-- Das imagens enviadas, só é publicada a versão regravada pela API, sem metadados como o local da foto. Leitores não podem usar como capa um endereço de outro site.
-- A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso. Ela mostra apenas os comentários de contas fictícias, nunca os de leitores reais, e o tipo dela não pode ser alterado.
-- Os logs não registram corpo, cookies nem texto de busca.
+</details>
 
 ## Integração contínua
 
@@ -138,8 +202,11 @@ O workflow [`ci.yml`](.github/workflows/ci.yml) roda a cada pull request e a cad
 
 ## Direitos autorais
 
+> [!IMPORTANT]
+> **Este projeto não é open source.** O repositório é público somente para fins de portfólio, e o código é propriedade intelectual do autor.
+
 Copyright © 2026 Diego Dallaqua. Todos os direitos reservados.
 
-Este repositório é público somente para fins de portfólio. **O código não é open source** e continua sendo propriedade intelectual do autor. Ele não pode ser usado, copiado, modificado, distribuído ou vendido, no todo ou em parte, sem autorização prévia e por escrito.
+O código não pode ser usado, copiado, modificado, distribuído ou vendido, no todo ou em parte, sem autorização prévia e por escrito.
 
 As únicas permissões são as previstas nos [Termos de Serviço do GitHub](https://docs.github.com/pt/site-policy/github-terms/github-terms-of-service) para repositórios públicos: ver o código e criar um fork dentro da plataforma. As bibliotecas de terceiros mantêm as próprias licenças.
