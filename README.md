@@ -25,10 +25,11 @@ API REST do **Contracapa**, um clube do livro em que cada leitor<br />só recebe
 ## Destaques
 
 - **Spoiler filtrado no servidor.** O navegador nunca recebe texto, autor ou página de um comentário bloqueado, apenas a quantidade.
+- **Discussão em tempo real.** Quem está com o livro aberto é avisado a cada mudança, e o aviso não revela nada sobre o comentário.
 - **Edições diferentes, mesma conversa.** Leitores e comentários são comparados pela posição no livro, não pelo número da página.
 - **Segurança em camadas.** Sessão em cookie `HttpOnly`, proteção contra CSRF, limite de requisições e permissões por papel.
 - **Documentação que não envelhece.** O documento OpenAPI é gerado dos mesmos schemas do Zod que validam as requisições.
-- **Cerca de 150 testes.** As regras de negócio são testadas isoladamente, e as rotas, em um PostgreSQL real.
+- **Mais de 170 testes.** As regras de negócio são testadas isoladamente, e as rotas, em um PostgreSQL real.
 - **Falhas externas previstas.** Se a Open Library estiver fora do ar, o livro ainda pode ser cadastrado manualmente.
 
 ## Como o spoiler é evitado
@@ -44,6 +45,24 @@ flowchart LR
 A posição é `(página - 1) / total de páginas da edição`. Por exemplo, um comentário na página 142 de uma edição de 256 fica em 55% do livro. Quem lê uma edição de 300 páginas o vê a partir da página 167.
 
 O progresso usado é sempre o que está salvo no banco, nunca um valor enviado pelo navegador. Comentários denunciados deixam de aparecer para quem denunciou. A regra fica em [`spoiler-rule.ts`](src/modules/comments/spoiler-rule.ts).
+
+### Comentários em tempo real
+
+```mermaid
+sequenceDiagram
+    participant P as Pedro, na página 226
+    participant A as API
+    participant J as Júlia, na página 142
+    J->>A: Abre o livro e fica ouvindo
+    P->>A: Publica um comentário
+    A-->>J: A discussão mudou
+    J->>A: Quais são os comentários?
+    A->>J: Os liberados e a quantidade de bloqueados
+```
+
+A rota `GET /api/readings/{id}/comments/events` mantém a conexão aberta com Server-Sent Events. O aviso não traz texto, autor nem página: o navegador lista os comentários de novo, e eles passam pela mesma regra de spoiler. Um sinal a cada 30 segundos impede que a conexão seja encerrada por falta de uso e permite ao site notar quando ela cai.
+
+As conexões ficam na memória do processo, em [`discussion-channel.ts`](src/modules/comments/discussion-channel.ts), o que basta para uma única instância. Com mais de uma, o aviso precisaria passar pelo PostgreSQL, com `LISTEN` e `NOTIFY`.
 
 ## Tecnologias
 
@@ -80,7 +99,7 @@ src/
 │   ├── users/
 │   ├── books/            catálogo local, capas e cliente da Open Library
 │   ├── readings/         estante e progresso
-│   ├── comments/         comentários e regra de spoiler
+│   ├── comments/         comentários, regra de spoiler e tempo real
 │   └── reports/          denúncias
 └── shared/               erros, validação, logs e banco
 ```
