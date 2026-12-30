@@ -118,4 +118,15 @@ describe('health', () => {
   it('tells when the API is up', async () => {
     await request(api.app).get('/health').expect(200, { status: 'ok' });
   });
+
+  it('tells apart a database that cannot be reached', async () => {
+    const broken = createTestApi({
+      environment: { DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/unreachable' },
+    });
+
+    await request(api.app).get('/health/database').expect(200, { status: 'ok' });
+    await request(broken.app).get('/health').expect(200);
+    await request(broken.app).get('/health/database').expect(500);
+    await broken.close();
+  });
 });

@@ -1,0 +1,37 @@
+# The API on Render. Values marked with "sync: false" are asked for in the dashboard and stay out of Git.
+services:
+  - type: web
+    name: api-contracapa
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    # Deploys only after the CI workflow passes.
+    autoDeployTrigger: checksPass
+    # The free plan has no pre-deploy step, so the build ends with the migrations.
+    buildCommand: npm ci --include=dev && npm run build && npm run db:deploy && npm run db:seed
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Address of the front end, without a trailing slash.
+      - key: WEB_ORIGINS
+        sync: false
+      # Requests go through Vercel and the proxies of Render before they reach the API.
+      - key: TRUST_PROXY_HOPS
+        value: 3
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_PUBLIC_URL
+        sync: false
