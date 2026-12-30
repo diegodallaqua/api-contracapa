@@ -68,6 +68,11 @@ export function createApp({ logger, ...dependencies }: AppDependencies): Express
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
+  // Apart from /health, so that a database failure does not make the host restart the API.
+  app.get('/health/database', async (_req, res) => {
+    await dependencies.prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ok' });
+  });
   app.get('/docs.json', (_req, res) => {
     res.json(openApiDocument);
   });
