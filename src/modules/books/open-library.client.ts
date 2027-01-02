@@ -10,6 +10,7 @@ const FIELDS =
 const COMPLETE_WORKS = 'author_name:[* TO *] number_of_pages_median:[1 TO *] cover_i:[1 TO *]';
 const RESULT_LIMIT = 10;
 const MAX_TEXT_LENGTH = 255;
+const MAX_SYNOPSIS_LENGTH = 3_000;
 const WORK_KEY = /^\/works\/OL\d+W$/;
 
 const workSchema = z.object({
@@ -32,6 +33,10 @@ const workSchema = z.object({
 });
 
 const searchResponseSchema = z.object({ docs: z.array(workSchema) });
+
+const synopsisSchema = z.object({
+  description: z.union([z.string(), z.object({ value: z.string() })]).optional(),
+});
 
 export type OpenLibraryBook = BookData & { openLibraryId: string };
 
@@ -68,6 +73,16 @@ export function createOpenLibraryClient({
   userAgent,
   fetch = globalThis.fetch,
 }: OpenLibraryOptions) {
+  async function request(path: string): Promise<unknown> {
+    const response = await fetch(`${BASE_URL}${path}`, {
+      headers: { Accept: 'application/json', 'User-Agent': userAgent },
+      signal: AbortSignal.timeout(timeoutInMs),
+    });
+    if (!response.ok) throw new Error(`Open Library answered with status ${response.status}`);
+
+    return response.json();
+  }
+
   async function searchWorks(query: string, limit: number): Promise<OpenLibraryBook[]> {
     const params = new URLSearchParams({
       q: query,
@@ -77,13 +92,9 @@ export function createOpenLibraryClient({
     });
 
     try {
-      const response = await fetch(`${BASE_URL}/search.json?${params.toString()}`, {
-        headers: { Accept: 'application/json', 'User-Agent': userAgent },
-        signal: AbortSignal.timeout(timeoutInMs),
-      });
-      if (!response.ok) throw new Error(`Open Library answered with status ${response.status}`);
-
-      const { docs } = searchResponseSchema.parse(await response.json());
+      const { docs } = searchResponseSchema.parse(
+        await request(`/search.json?${params.toString()}`),
+      );
       // Some results are loose editions, which have no work that readers could share.
       return docs.filter(({ key }) => WORK_KEY.test(key)).map(toBook);
     } catch (cause) {
@@ -105,6 +116,17 @@ export function createOpenLibraryClient({
     async findById(openLibraryId: string): Promise<OpenLibraryBook | null> {
       const [book] = await searchWorks(`key:/works/${openLibraryId}`, 1);
       return book ?? null;
+    },
+
+    /** Few works have one, and a book can do without it, so a failure is the same as having none. */
+    async findSynopsis(openLibraryId: string): Promise<string | null> {
+      try {
+        const { description } = synopsisSchema.parse(await request(`/works/${openLibraryId}.json`));
+        const text = typeof description === 'string' ? description : description?.value;
+        return text?.trim().slice(0, MAX_SYNOPSIS_LENGTH) ?? null;
+      } catch {
+        return null;
+      }
     },
   };
 }
