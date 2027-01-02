@@ -27,7 +27,10 @@ import { createReportRepository } from './modules/reports/reports.repository.ts'
 import { createReportRoutes } from './modules/reports/reports.routes.ts';
 import { createReportService } from './modules/reports/reports.service.ts';
 import type { ReviewWriter } from './modules/reviews/review-writer.ts';
+import { createReviewController } from './modules/reviews/reviews.controller.ts';
 import { createReviewRepository } from './modules/reviews/reviews.repository.ts';
+import { createReviewRoutes } from './modules/reviews/reviews.routes.ts';
+import { createReviewService } from './modules/reviews/reviews.service.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -97,6 +100,7 @@ export function createApiRouter({
     commentRepository,
     readingRepository,
   });
+  const reviewService = createReviewService({ reviewRepository, reviewWriter, discussionChannel });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -118,6 +122,7 @@ export function createApiRouter({
     createCommentRoutes(createCommentController(commentService, discussionChannel), guards),
   );
   router.use(createReportRoutes(createReportController(reportService), guards));
+  router.use(createReviewRoutes(createReviewController(reviewService), guards));
 
   return router;
 }

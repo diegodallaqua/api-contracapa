@@ -28,6 +28,7 @@ import {
   readingSchema,
   updateProgressSchema,
 } from '../modules/readings/readings.schemas.ts';
+import { reviewSchema } from '../modules/reviews/reviews.schemas.ts';
 import {
   createUserSchema,
   updateUserSchema,
@@ -325,6 +326,34 @@ export const openApiDocument = buildDocument({
     delete: describe({
       tag: ADMIN,
       summary: 'Exclui um livro, com as leituras e os comentários dele',
+      access: 'admin',
+      status: 204,
+      errors: [404],
+    }),
+  },
+  '/admin/books/{id}/review': {
+    get: describe({
+      tag: ADMIN,
+      summary: 'Mostra a resenha de um livro e a situação dela',
+      description:
+        '`pending` está na fila, `ready` aparece para os leitores, `unavailable` não pôde ser ' +
+        'escrita, porque a LLM não conhece o livro ou não passou na revisão, e `hidden` foi ' +
+        'ocultada.',
+      access: 'admin',
+      response: reviewSchema,
+      errors: [404],
+    }),
+    post: describe({
+      tag: ADMIN,
+      summary: 'Pede outra resenha à LLM',
+      description: 'A atual deixa de aparecer na hora, e a nova é escrita em segundo plano.',
+      access: 'admin',
+      status: 204,
+      errors: [404],
+    }),
+    delete: describe({
+      tag: ADMIN,
+      summary: 'Oculta a resenha dos leitores',
       access: 'admin',
       status: 204,
       errors: [404],
