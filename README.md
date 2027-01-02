@@ -26,10 +26,11 @@ API REST do **Contracapa**, um clube do livro em que cada leitor<br />só recebe
 
 - **Spoiler filtrado no servidor.** O navegador nunca recebe texto, autor ou página de um comentário bloqueado, apenas a quantidade.
 - **Discussão em tempo real.** Quem está com o livro aberto é avisado a cada mudança, e o aviso não revela nada sobre o comentário.
+- **Resenha sem spoiler para cada livro.** Uma LLM contextualiza a obra, analisa o estilo e os temas e dá uma opinião. Uma segunda leitura reprova o texto que entrega a história.
 - **Edições diferentes, mesma conversa.** Leitores e comentários são comparados pela posição no livro, não pelo número da página.
 - **Segurança em camadas.** Sessão em cookie `HttpOnly`, proteção contra CSRF, limite de requisições e permissões por papel.
 - **Documentação que não envelhece.** O documento OpenAPI é gerado dos mesmos schemas do Zod que validam as requisições.
-- **Mais de 170 testes.** As regras de negócio são testadas isoladamente, e as rotas, em um PostgreSQL real.
+- **Mais de 200 testes.** As regras de negócio são testadas isoladamente, e as rotas, em um PostgreSQL real.
 - **Falhas externas previstas.** Se a Open Library estiver fora do ar, o livro ainda pode ser cadastrado manualmente.
 
 ## Como o spoiler é evitado
@@ -64,12 +65,34 @@ A rota `GET /api/readings/{id}/comments/events` mantém a conexão aberta com Se
 
 As conexões ficam na memória do processo, em [`discussion-channel.ts`](src/modules/comments/discussion-channel.ts), o que basta para uma única instância. Com mais de uma, o aviso precisaria passar pelo PostgreSQL, com `LISTEN` e `NOTIFY`.
 
+## Como a resenha é escrita
+
+```mermaid
+flowchart LR
+    A[Livro entra<br/>no catálogo] --> B[Fila no banco]
+    B --> C[LLM escreve<br/>a resenha]
+    C --> D{A revisão<br/>aprovou?}
+    D -- Sim --> E[Aparece junto<br/>dos comentários]
+    D -- Não --> F{Foi a terceira<br/>tentativa?}
+    F -- Não --> B
+    F -- Sim --> G[O livro fica<br/>sem resenha]
+```
+
+Cada livro tem uma única resenha, de 2.000 a 4.000 caracteres, compartilhada por todos os leitores. Ela situa a obra, analisa o estilo e os temas e termina com uma opinião fundamentada. O texto é escrito fora da requisição, um livro por vez, e quem cadastra o livro não espera. Como a fila fica no banco, o que estava pendente quando a API parou continua quando ela volta.
+
+Escrever e revisar são duas chamadas separadas. Na primeira, a LLM só pode contar o ponto de partida da história, mesmo para justificar o que elogia ou critica. Na segunda, ela lê o texto pronto e responde se ele pode ser publicado. Um livro que ela não conhece fica sem resenha, em vez de receber uma inventada.
+
+Uma falha do serviço, como o fim da cota gratuita do dia, não conta como tentativa: a API espera e tenta de novo, com intervalos que vão de 1 minuto a 1 hora.
+
+Nenhuma revisão automática é infalível. Por isso o site identifica o texto como escrito por IA, e a administração pode ocultá-lo ou pedir outro. As instruções dadas à LLM ficam em [`review-prompt.ts`](src/modules/reviews/review-prompt.ts).
+
 ## Tecnologias
 
 | Área      | Ferramentas                                            |
 | --------- | ------------------------------------------------------ |
 | Servidor  | Node.js 24 (LTS), Express 5, TypeScript em modo strict |
 | Dados     | PostgreSQL, Prisma 7, Cloudflare R2 para as capas      |
+| Resenhas  | Cloudflare Workers AI                                  |
 | Segurança | JWT, bcrypt, Zod                                       |
 | Testes    | Vitest, Supertest                                      |
 | Qualidade | ESLint, Prettier, GitHub Actions a cada pull request   |
@@ -100,7 +123,8 @@ src/
 │   ├── books/            catálogo local, capas e cliente da Open Library
 │   ├── readings/         estante e progresso
 │   ├── comments/         comentários, regra de spoiler e tempo real
-│   └── reports/          denúncias
+│   ├── reports/          denúncias
+│   └── reviews/          resenhas escritas pela LLM
 └── shared/               erros, validação, logs e banco
 ```
 
@@ -111,6 +135,7 @@ erDiagram
     user_type ||--o{ users : classifica
     users ||--o{ reading : tem
     book ||--o{ reading : aparece_em
+    book ||--o| book_review : tem
     reading ||--o{ comment : recebe
     comment ||--o{ report : recebe
     users ||--o{ report : faz
@@ -123,9 +148,10 @@ A leitura (`reading`) liga o usuário ao livro e guarda o total de páginas da e
 - A sessão é um JWT com expiração em cookie `HttpOnly`, `Secure` e `SameSite`. O `Secure` só é dispensado com `NODE_ENV=development` ou `test`.
 - Toda escrita autenticada exige o cabeçalho `X-CSRF-Token`, com o valor devolvido ao abrir a sessão, e a origem da requisição é conferida.
 - Excluir a conta ou trocar a senha encerra todas as sessões do usuário.
-- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas tem um limite igual, contado à parte.
+- As rotas de autenticação aceitam 30 requisições por endereço a cada 15 minutos. O envio de capas e o cadastro de livros têm limites iguais, contados à parte.
 - Das imagens enviadas, só é publicada a versão regravada pela API, sem metadados como o local da foto. Leitores não podem usar como capa um endereço de outro site.
 - A conta de demonstração é compartilhada: só permite ler e atualizar o progresso, que volta ao início a cada acesso. Ela mostra apenas os comentários de contas fictícias, nunca os de leitores reais, e o tipo dela não pode ser alterado.
+- A LLM só recebe título, autor e sinopse do livro, nunca dados de leitores ou comentários. O que os leitores digitam chega a ela separado das instruções.
 - Os logs não registram corpo, cookies nem texto de busca.
 
 ## Como rodar
@@ -139,7 +165,7 @@ Requisitos: Node.js 24 ou mais recente e um servidor PostgreSQL (desenvolvido co
    CREATE DATABASE contracapa_test;
    ```
 
-2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`. As variáveis `R2_*` ativam o envio de capas e podem ficar para depois.
+2. Copie `.env.example` para `.env` e preencha a senha do banco e o `JWT_SECRET`. Para criar um administrador, preencha também as variáveis `ADMIN_*`. As variáveis `R2_*`, que ativam o envio de capas, e `LLM_*`, que ativam as resenhas, podem ficar para depois.
 
 3. Instale as dependências, aplique as migrações e crie os dados iniciais:
 
@@ -187,6 +213,36 @@ Não é preciso configurar CORS no bucket, porque o navegador só lê as imagens
 
 ```sql
 UPDATE book SET cover_url = replace(cover_url, 'https://endereco-antigo', 'https://endereco-novo');
+```
+
+</details>
+
+<details>
+<summary><strong>Resenhas no Cloudflare Workers AI</strong></summary>
+
+<br />
+
+O [Workers AI](https://developers.cloudflare.com/workers-ai/) oferece [10.000 neurons gratuitos por dia](https://developers.cloudflare.com/workers-ai/platform/pricing/), o que dá para dezenas de livros. No plano Workers Free, as requisições acima desse limite falham sem gerar cobrança, e os livros esperam o dia seguinte na fila. No Workers Paid, o excedente é cobrado.
+
+Para ativar as resenhas:
+
+1. No painel da Cloudflare, abra **Workers AI** e escolha **Use REST API**.
+2. Em **Create a Workers AI API Token**, confira as permissões já preenchidas, crie o token e copie o valor.
+3. Na mesma página, copie o **Account ID**.
+4. Preencha as variáveis no `.env` e reinicie a API.
+
+| Variável       | O que é                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `LLM_BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/ID_DA_CONTA/ai/v1`, com o Account ID                                         |
+| `LLM_API_KEY`  | Token criado no passo 2                                                                                                     |
+| `LLM_MODEL`    | Nome de um modelo do [catálogo](https://developers.cloudflare.com/workers-ai/models/), como `@cf/google/gemma-4-26b-a4b-it` |
+
+Com as três em branco, a API funciona normalmente, e os livros esperam na fila. Com apenas algumas preenchidas, ela não inicia e informa quais faltam.
+
+O cliente fala o protocolo da OpenAI, aceito também por outros serviços. Para trocar de modelo ou de provedor, basta mudar as variáveis. O banco guarda em `llm_model` qual modelo escreveu cada resenha, o que permite refazer só as de um deles antes de reiniciar a API:
+
+```sql
+UPDATE book_review SET status = 'pending', text = NULL, attempts = 0 WHERE llm_model = 'nome-do-modelo';
 ```
 
 </details>
