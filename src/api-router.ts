@@ -26,6 +26,11 @@ import { createReportController } from './modules/reports/reports.controller.ts'
 import { createReportRepository } from './modules/reports/reports.repository.ts';
 import { createReportRoutes } from './modules/reports/reports.routes.ts';
 import { createReportService } from './modules/reports/reports.service.ts';
+import type { ReviewWriter } from './modules/reviews/review-writer.ts';
+import { createReviewController } from './modules/reviews/reviews.controller.ts';
+import { createReviewRepository } from './modules/reviews/reviews.repository.ts';
+import { createReviewRoutes } from './modules/reviews/reviews.routes.ts';
+import { createReviewService } from './modules/reviews/reviews.service.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -39,8 +44,11 @@ export interface ApiDependencies {
   openLibrary: OpenLibraryClient;
   coverStorage: CoverStorage;
   discussionChannel: DiscussionChannel;
+  reviewWriter: ReviewWriter;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
+  /** Books that readers add to the catalog, per address every 15 minutes. */
+  bookRateLimit?: number;
   /** Covers accepted per address every 15 minutes. */
   uploadRateLimit?: number;
 }
@@ -52,7 +60,9 @@ export function createApiRouter({
   openLibrary,
   coverStorage,
   discussionChannel,
+  reviewWriter,
   authRateLimit = 30,
+  bookRateLimit = 30,
   uploadRateLimit = 30,
 }: ApiDependencies): Router {
   const userRepository = createUserRepository(prisma);
@@ -60,6 +70,7 @@ export function createApiRouter({
   const readingRepository = createReadingRepository(prisma);
   const commentRepository = createCommentRepository(prisma);
   const reportRepository = createReportRepository(prisma);
+  const reviewRepository = createReviewRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -74,11 +85,17 @@ export function createApiRouter({
     passwordHasher,
     sessionTokens,
   });
-  const bookService = createBookService({ bookRepository, openLibrary, coverStorage });
+  const bookService = createBookService({
+    bookRepository,
+    openLibrary,
+    coverStorage,
+    reviewWriter,
+  });
   const readingService = createReadingService({ readingRepository, bookRepository });
   const commentService = createCommentService({
     commentRepository,
     readingRepository,
+    reviewRepository,
     discussionChannel,
   });
   const reportService = createReportService({
@@ -86,6 +103,7 @@ export function createApiRouter({
     commentRepository,
     readingRepository,
   });
+  const reviewService = createReviewService({ reviewRepository, reviewWriter, discussionChannel });
 
   const guards = createGuards(authService);
   const authController = createAuthController({
@@ -100,13 +118,19 @@ export function createApiRouter({
   router.use(createAuthRoutes(authController, createRateLimit(authRateLimit)));
   router.use(createUserRoutes(createUserController(userService), guards));
   router.use(
-    createBookRoutes(createBookController(bookService), guards, createRateLimit(uploadRateLimit)),
+    createBookRoutes(
+      createBookController(bookService),
+      guards,
+      createRateLimit(bookRateLimit),
+      createRateLimit(uploadRateLimit),
+    ),
   );
   router.use(createReadingRoutes(createReadingController(readingService), guards));
   router.use(
     createCommentRoutes(createCommentController(commentService, discussionChannel), guards),
   );
   router.use(createReportRoutes(createReportController(reportService), guards));
+  router.use(createReviewRoutes(createReviewController(reviewService), guards));
 
   return router;
 }

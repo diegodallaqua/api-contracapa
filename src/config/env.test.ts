@@ -15,6 +15,12 @@ const r2 = {
   R2_PUBLIC_URL: 'https://capas.example.com/',
 };
 
+const llm = {
+  LLM_BASE_URL: 'https://llm.example.com/v1/',
+  LLM_API_KEY: 'key',
+  LLM_MODEL: '@cf/google/gemma',
+};
+
 describe('settings of the bucket', () => {
   it('are optional, even when the names are in the file without a value', () => {
     const blank = Object.fromEntries(Object.keys(r2).map((name) => [name, '']));
@@ -29,5 +35,24 @@ describe('settings of the bucket', () => {
 
   it('accept the public address with or without a slash at the end', () => {
     expect(loadEnv({ ...required, ...r2 }).R2?.R2_PUBLIC_URL).toBe('https://capas.example.com');
+  });
+});
+
+describe('settings of the LLM', () => {
+  it('are optional, and do not depend on the ones of the bucket', () => {
+    expect(loadEnv({ ...required, ...r2 }).LLM).toBeUndefined();
+    expect(loadEnv({ ...required, ...llm })).toMatchObject({
+      LLM: { ...llm, LLM_BASE_URL: 'https://llm.example.com/v1' },
+    });
+  });
+
+  it('must be complete once one of them is filled in', () => {
+    expect(() => loadEnv({ ...required, ...llm, LLM_MODEL: '' })).toThrow('LLM_MODEL');
+  });
+
+  it('never send the key through an address without HTTPS', () => {
+    const settings = { ...required, ...llm, LLM_BASE_URL: 'http://llm.example.com/v1' };
+
+    expect(() => loadEnv(settings)).toThrow('LLM_BASE_URL');
   });
 });

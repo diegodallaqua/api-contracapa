@@ -6,6 +6,12 @@ import { loadEnv } from '../../../src/config/env.ts';
 import { disabledCoverStorage } from '../../../src/modules/books/cover-storage.ts';
 import type { OpenLibraryClient } from '../../../src/modules/books/open-library.client.ts';
 import { createDiscussionChannel } from '../../../src/modules/comments/discussion-channel.ts';
+import type { LlmClient } from '../../../src/modules/reviews/llm.client.ts';
+import {
+  createReviewWriter,
+  disabledReviewWriter,
+} from '../../../src/modules/reviews/review-writer.ts';
+import { createReviewRepository } from '../../../src/modules/reviews/reviews.repository.ts';
 import { createPrismaClient } from '../../../src/shared/database.ts';
 import { createLogger } from '../../../src/shared/logger.ts';
 import { fake } from '../../support/fake.ts';
@@ -17,10 +23,12 @@ export const PASSWORD = 'uma senha longa';
 export type Client = ReturnType<typeof request.agent>;
 
 interface Options extends Partial<
-  Pick<ApiDependencies, 'authRateLimit' | 'uploadRateLimit' | 'coverStorage'>
+  Pick<ApiDependencies, 'authRateLimit' | 'bookRateLimit' | 'uploadRateLimit' | 'coverStorage'>
 > {
   environment?: NodeJS.ProcessEnv;
   openLibrary?: Partial<OpenLibraryClient>;
+  /** Without one, the books wait in the queue for their reviews. */
+  llm?: LlmClient;
 }
 
 interface NewReading {
@@ -33,8 +41,10 @@ interface NewReading {
 export function createTestApi({
   environment,
   openLibrary,
+  llm,
   coverStorage = disabledCoverStorage,
   authRateLimit = Infinity,
+  bookRateLimit = Infinity,
   uploadRateLimit = Infinity,
 }: Options = {}) {
   const env = loadEnv({
@@ -45,17 +55,31 @@ export function createTestApi({
     WEB_ORIGINS: WEB_ORIGIN,
     ...environment,
   });
+  const logger = createLogger(env);
   const prisma = createPrismaClient(env.DATABASE_URL);
+  const services = {
+    openLibrary: fake<OpenLibraryClient>(openLibrary),
+    discussionChannel: createDiscussionChannel(),
+  };
+  const reviewWriter = llm
+    ? createReviewWriter({
+        ...services,
+        reviewRepository: createReviewRepository(prisma),
+        llm,
+        logger,
+      })
+    : disabledReviewWriter;
   const dependencies: ApiDependencies = {
+    ...services,
     env,
     prisma,
-    openLibrary: fake<OpenLibraryClient>(openLibrary),
     coverStorage,
-    discussionChannel: createDiscussionChannel(),
+    reviewWriter,
     authRateLimit,
+    bookRateLimit,
     uploadRateLimit,
   };
-  const app = createApp({ ...dependencies, logger: createLogger(env) });
+  const app = createApp({ ...dependencies, logger });
 
   /** Signs up through the API. The client keeps the cookie and sends the CSRF token by itself. */
   async function signUp(name: string): Promise<Client> {
@@ -116,6 +140,7 @@ export function createTestApi({
       prisma.report.deleteMany(),
       prisma.comment.deleteMany(),
       prisma.reading.deleteMany(),
+      prisma.bookReview.deleteMany(),
       prisma.book.deleteMany(),
       prisma.user.deleteMany(),
     ]);
@@ -130,7 +155,10 @@ export function createTestApi({
     startReading,
     publish,
     reset,
-    close: () => prisma.$disconnect(),
+    close: () => {
+      reviewWriter.stop();
+      return prisma.$disconnect();
+    },
   };
 }
 

@@ -39,6 +39,7 @@ describe('seed', () => {
         api.prisma.user.count(),
         api.prisma.reading.count(),
         api.prisma.comment.count(),
+        api.prisma.bookReview.count(),
       ]);
 
     const before = await count();

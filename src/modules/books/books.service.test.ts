@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../../../tests/support/fake.ts';
+import type { ReviewWriter } from '../reviews/review-writer.ts';
 import type { BookRepository } from './books.repository.ts';
 import type { Book } from './books.schemas.ts';
 import { createBookService } from './books.service.ts';
@@ -16,6 +17,9 @@ const work = (overrides: Partial<OpenLibraryBook> = {}): OpenLibraryBook => ({
 });
 
 const localBook: Book = { ...work(), id: 7, suggestedNumberOfPages: 256 };
+const wake = vi.fn();
+
+beforeEach(() => wake.mockClear());
 
 const createService = (
   books: Partial<BookRepository>,
@@ -26,6 +30,7 @@ const createService = (
     bookRepository: fake<BookRepository>(books),
     openLibrary: fake<OpenLibraryClient>(openLibrary),
     coverStorage: fake<CoverStorage>(coverStorage),
+    reviewWriter: fake<ReviewWriter>({ wake }),
   });
 
 describe('searchOpenLibrary', () => {
@@ -161,6 +166,44 @@ describe('createManually', () => {
     const service = createService({ findByTitleAndAuthor: vi.fn().mockResolvedValue(localBook) });
 
     await expect(service.createManually(input)).resolves.toEqual(localBook);
+  });
+});
+
+describe('the review of a book', () => {
+  const input = {
+    title: 'Dom Casmurro',
+    author: 'Machado de Assis',
+    numberOfPages: 256,
+    coverUrl: null,
+  };
+
+  const createCatalog = (sameWork: Book | null) =>
+    createService(
+      {
+        findByOpenLibraryId: vi.fn().mockResolvedValue(null),
+        findByTitleAndAuthor: vi.fn().mockResolvedValue(sameWork),
+        create: vi.fn().mockResolvedValue(localBook),
+      },
+      { findById: vi.fn().mockResolvedValue(work()) },
+    );
+
+  it('is asked for in every way of adding a book', async () => {
+    const service = createCatalog(null);
+
+    await service.createManually(input);
+    await service.importFromOpenLibrary('OL1W');
+    await service.create(work());
+
+    expect(wake).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not asked for again when the book is already in the catalog', async () => {
+    const service = createCatalog(localBook);
+
+    await service.createManually(input);
+    await service.importFromOpenLibrary('OL1W');
+
+    expect(wake).not.toHaveBeenCalled();
   });
 });
 

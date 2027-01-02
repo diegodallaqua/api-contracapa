@@ -44,12 +44,38 @@ model Book {
   suggestedNumberOfPages Int?    @map("suggested_number_of_pages")
 
   readings Reading[]
+  review   BookReview?
 
   @@map("book")
 }
 
-// The CHECK constraints of the tables below only exist in the SQL migration:
+enum ReviewStatus {
+  pending
+  ready
+  unavailable
+  hidden
+
+  @@map("review_status")
+}
+
+// The CHECK constraints of the tables below only exist in the SQL migrations:
 // the Prisma schema language cannot express them.
+model BookReview {
+  id            Int          @id @default(autoincrement())
+  bookId        Int          @unique @map("book_id")
+  status        ReviewStatus @default(pending)
+  text          String?
+  llmModel      String?      @map("llm_model") @db.VarChar(100)
+  attempts      Int          @default(0)
+  // Place in the queue: each attempt sends the book to the end of it.
+  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("book_review")
+}
+
 model Reading {
   id            Int      @id @default(autoincrement())
   userId        Int      @map("user_id")

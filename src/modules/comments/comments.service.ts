@@ -1,6 +1,7 @@
 import { AppError } from '../../shared/app-error.ts';
 import type { ReadingRepository } from '../readings/readings.repository.ts';
 import type { Reading } from '../readings/readings.schemas.ts';
+import type { ReviewRepository } from '../reviews/reviews.repository.ts';
 import type { User } from '../users/user.ts';
 import type { CommentRepository, StoredComment } from './comments.repository.ts';
 import type {
@@ -16,6 +17,7 @@ import { calculatePosition, createViewer, isUnlocked } from './spoiler-rule.ts';
 interface Dependencies {
   commentRepository: CommentRepository;
   readingRepository: ReadingRepository;
+  reviewRepository: ReviewRepository;
   discussionChannel: DiscussionChannel;
 }
 
@@ -42,6 +44,7 @@ const toCommentDto = (comment: StoredComment, viewerId: number): CommentDto => (
 export function createCommentService({
   commentRepository,
   readingRepository,
+  reviewRepository,
   discussionChannel,
 }: Dependencies) {
   async function getOwnReading(userId: number, readingId: number) {
@@ -99,14 +102,18 @@ export function createCommentService({
       const reading = await getOwnReading(userId, readingId);
       const viewer = createViewer(userId, reading);
 
-      const comments = await commentRepository.listByBook(reading.book.id, userId, {
-        // Visitors open the demo without an account, so it leaves out what real readers wrote.
-        onlyFictional: type === 'demo',
-      });
+      const [review, comments] = await Promise.all([
+        reviewRepository.findReady(reading.book.id),
+        commentRepository.listByBook(reading.book.id, userId, {
+          // Visitors open the demo without an account, so it leaves out what real readers wrote.
+          onlyFictional: type === 'demo',
+        }),
+      ]);
       const notReported = comments.filter((comment) => !comment.isReportedByViewer);
       const unlocked = notReported.filter((comment) => isUnlocked(comment, viewer));
 
       return {
+        review,
         comments: unlocked.map((comment) => toCommentDto(comment, userId)),
         lockedCount: notReported.length - unlocked.length,
       };

@@ -105,3 +105,34 @@ describe('findById', () => {
     await expect(createClient(answering({ docs: [] })).findById('OL404W')).resolves.toBeNull();
   });
 });
+
+describe('findSynopsis', () => {
+  it.each([
+    ['a text', { description: ' Bento conta a própria história. ' }],
+    [
+      'a text with its type',
+      { description: { type: '/type/text', value: 'Bento conta a própria história.' } },
+    ],
+  ])('reads the description of the work, which comes as %s', async (_format, work) => {
+    const fetch = answering(work);
+
+    await expect(createClient(fetch).findSynopsis('OL1003040W')).resolves.toBe(
+      'Bento conta a própria história.',
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      'https://openlibrary.org/works/OL1003040W.json',
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['the work has none', answering({ title: 'O Cortiço' })],
+    ['the work does not exist', answering({}, 404)],
+    [
+      'the service cannot be reached',
+      vi.fn<typeof fetch>().mockRejectedValue(new TypeError('fetch failed')),
+    ],
+  ])('returns null when %s', async (_case, fetch) => {
+    await expect(createClient(fetch).findSynopsis('OL7058886W')).resolves.toBeNull();
+  });
+});

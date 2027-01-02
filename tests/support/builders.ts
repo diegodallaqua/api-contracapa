@@ -40,3 +40,7 @@ export function buildComment(overrides: Partial<StoredComment> = {}): StoredComm
     ...overrides,
   };
 }
+
+/** A text that could be published, with the exact length that a test needs. */
+export const buildReviewText = (length = 2_500): string =>
+  `${'Uma leitura sobre ciúme e memória, '.repeat(120).slice(0, length - 1)}.`;

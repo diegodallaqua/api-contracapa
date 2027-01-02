@@ -4,7 +4,7 @@ import { AppError } from '../app-error.ts';
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
-/** Slows down password guessing, automated sign-ups and mass uploads from the same address. */
+/** Slows down password guessing, automated sign-ups and mass registrations from one address. */
 export function createRateLimit(limit: number): RequestHandler {
   return rateLimit({
     windowMs: FIFTEEN_MINUTES,
