@@ -47,6 +47,8 @@ export interface ApiDependencies {
   reviewWriter: ReviewWriter;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
+  /** Books that readers add to the catalog, per address every 15 minutes. */
+  bookRateLimit?: number;
   /** Covers accepted per address every 15 minutes. */
   uploadRateLimit?: number;
 }
@@ -60,6 +62,7 @@ export function createApiRouter({
   discussionChannel,
   reviewWriter,
   authRateLimit = 30,
+  bookRateLimit = 30,
   uploadRateLimit = 30,
 }: ApiDependencies): Router {
   const userRepository = createUserRepository(prisma);
@@ -115,7 +118,12 @@ export function createApiRouter({
   router.use(createAuthRoutes(authController, createRateLimit(authRateLimit)));
   router.use(createUserRoutes(createUserController(userService), guards));
   router.use(
-    createBookRoutes(createBookController(bookService), guards, createRateLimit(uploadRateLimit)),
+    createBookRoutes(
+      createBookController(bookService),
+      guards,
+      createRateLimit(bookRateLimit),
+      createRateLimit(uploadRateLimit),
+    ),
   );
   router.use(createReadingRoutes(createReadingController(readingService), guards));
   router.use(

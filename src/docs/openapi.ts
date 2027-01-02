@@ -124,7 +124,7 @@ export const openApiDocument = buildDocument({
       body: createBookSchema,
       response: bookSchema,
       status: 201,
-      errors: [400],
+      errors: [400, 429],
     }),
   },
   '/books/covers': {
@@ -158,7 +158,7 @@ export const openApiDocument = buildDocument({
       body: importBookSchema,
       response: bookSchema,
       status: 201,
-      errors: [400, 404, 503],
+      errors: [400, 404, 429, 503],
     }),
   },
 

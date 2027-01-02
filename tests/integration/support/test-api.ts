@@ -23,7 +23,7 @@ export const PASSWORD = 'uma senha longa';
 export type Client = ReturnType<typeof request.agent>;
 
 interface Options extends Partial<
-  Pick<ApiDependencies, 'authRateLimit' | 'uploadRateLimit' | 'coverStorage'>
+  Pick<ApiDependencies, 'authRateLimit' | 'bookRateLimit' | 'uploadRateLimit' | 'coverStorage'>
 > {
   environment?: NodeJS.ProcessEnv;
   openLibrary?: Partial<OpenLibraryClient>;
@@ -44,6 +44,7 @@ export function createTestApi({
   llm,
   coverStorage = disabledCoverStorage,
   authRateLimit = Infinity,
+  bookRateLimit = Infinity,
   uploadRateLimit = Infinity,
 }: Options = {}) {
   const env = loadEnv({
@@ -75,6 +76,7 @@ export function createTestApi({
     coverStorage,
     reviewWriter,
     authRateLimit,
+    bookRateLimit,
     uploadRateLimit,
   };
   const app = createApp({ ...dependencies, logger });

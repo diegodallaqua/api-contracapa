@@ -124,3 +124,16 @@ describe('administration', () => {
     expect(await api.prisma.bookReview.count()).toBe(0);
   });
 });
+
+describe('the free quota', () => {
+  it('is protected from who registers books in bulk', async () => {
+    const limited = createTestApi({ bookRateLimit: 1 });
+    const reader = await limited.signUp('Rafael Nogueira');
+    const book = { title: 'Iracema', author: 'José de Alencar', numberOfPages: 128 };
+
+    await reader.post('/api/books').send(book).expect(201);
+    await reader.post('/api/books').send(book).expect(429);
+    await reader.post('/api/books/open-library').send({ openLibraryId: 'OL1W' }).expect(429);
+    await limited.close();
+  });
+});
