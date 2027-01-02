@@ -199,10 +199,11 @@ export const openApiDocument = buildDocument({
   '/readings/{id}/comments': {
     get: describe({
       tag: COMMENTS,
-      summary: 'Lista os comentários liberados e conta os bloqueados',
+      summary: 'Traz a resenha do livro, lista os comentários liberados e conta os bloqueados',
       description:
         'O filtro usa o progresso salvo no banco. Nada sobre os comentários bloqueados é enviado ' +
-        'além da quantidade. A conta de demonstração só recebe comentários de contas fictícias.',
+        'além da quantidade. A conta de demonstração só recebe comentários de contas fictícias. ' +
+        'A resenha, escrita por uma LLM e sem spoilers, é nula enquanto não estiver pronta.',
       access: 'session',
       response: discussionSchema,
       errors: [404],

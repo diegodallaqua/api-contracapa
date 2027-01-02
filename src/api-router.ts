@@ -27,6 +27,7 @@ import { createReportRepository } from './modules/reports/reports.repository.ts'
 import { createReportRoutes } from './modules/reports/reports.routes.ts';
 import { createReportService } from './modules/reports/reports.service.ts';
 import type { ReviewWriter } from './modules/reviews/review-writer.ts';
+import { createReviewRepository } from './modules/reviews/reviews.repository.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -63,6 +64,7 @@ export function createApiRouter({
   const readingRepository = createReadingRepository(prisma);
   const commentRepository = createCommentRepository(prisma);
   const reportRepository = createReportRepository(prisma);
+  const reviewRepository = createReviewRepository(prisma);
 
   const passwordHasher = createPasswordHasher(env.NODE_ENV === 'test' ? 4 : 12);
   const sessionTokens = createSessionTokens({
@@ -87,6 +89,7 @@ export function createApiRouter({
   const commentService = createCommentService({
     commentRepository,
     readingRepository,
+    reviewRepository,
     discussionChannel,
   });
   const reportService = createReportService({

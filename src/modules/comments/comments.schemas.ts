@@ -27,6 +27,8 @@ export const commentSchema = z.object({
 
 /** Locked comments are only counted: nothing about them can reach the browser. */
 export const discussionSchema = z.object({
+  /** Written by an LLM, without spoilers. Nobody sees it before it is ready. */
+  review: z.object({ text: z.string() }).nullable(),
   comments: z.array(commentSchema),
   lockedCount: z.int(),
 });

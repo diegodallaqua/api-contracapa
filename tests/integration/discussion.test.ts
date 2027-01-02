@@ -73,7 +73,7 @@ describe('spoiler protection', () => {
       .query({ currentPage: 256, position: 1 })
       .expect(200);
 
-    expect(body).toEqual({ comments: [], lockedCount: 1 });
+    expect(body).toEqual({ review: null, comments: [], lockedCount: 1 });
   });
 
   it('only opens the discussion of books on the own shelf', async () => {
@@ -138,7 +138,11 @@ describe('reports', () => {
 
     await clara.post(`/api/comments/${id}/reports`).expect(204);
 
-    expect((await discussionOf(clara, claras)).body).toEqual({ comments: [], lockedCount: 0 });
+    expect((await discussionOf(clara, claras)).body).toEqual({
+      review: null,
+      comments: [],
+      lockedCount: 0,
+    });
     expect((await discussionOf(rafael, rafaels)).body.comments).toHaveLength(1);
 
     const repeated = await clara.post(`/api/comments/${id}/reports`).expect(409);
@@ -201,7 +205,11 @@ describe('real time', () => {
     await api.publish(rafael, rafaels, { page: 200, text: 'Segredo do final.' });
 
     await vi.waitFor(() => expect(received).toEqual(['data: changed\n\n']));
-    expect((await discussionOf(clara, claras)).body).toEqual({ comments: [], lockedCount: 1 });
+    expect((await discussionOf(clara, claras)).body).toEqual({
+      review: null,
+      comments: [],
+      lockedCount: 1,
+    });
   });
 
   it('covers every change, including the ones of the administration', async () => {

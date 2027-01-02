@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildComment, buildReading, buildUser } from '../../../tests/support/builders.ts';
 import { fake } from '../../../tests/support/fake.ts';
 import type { ReadingRepository } from '../readings/readings.repository.ts';
+import type { ReviewRepository } from '../reviews/reviews.repository.ts';
 import type { CommentRepository, StoredComment } from './comments.repository.ts';
 import { createCommentService } from './comments.service.ts';
 import type { DiscussionChannel } from './discussion-channel.ts';
@@ -10,8 +11,12 @@ const READER = 1;
 const READING = 10;
 const reader = buildUser({ id: READER });
 const notify = vi.fn();
+const findReady = vi.fn<ReviewRepository['findReady']>();
 
-beforeEach(() => notify.mockClear());
+beforeEach(() => {
+  notify.mockClear();
+  findReady.mockReset().mockResolvedValue(null);
+});
 
 function createService(
   comments: Partial<CommentRepository>,
@@ -22,6 +27,7 @@ function createService(
   return createCommentService({
     commentRepository: fake<CommentRepository>(comments),
     readingRepository: fake<ReadingRepository>(readings),
+    reviewRepository: fake<ReviewRepository>({ findReady }),
     discussionChannel: fake<DiscussionChannel>({ notify }),
   });
 }
@@ -51,7 +57,20 @@ describe('getDiscussion', () => {
 
     const discussion = await service.getDiscussion(reader, READING);
 
-    expect(discussion).toEqual({ comments: [], lockedCount: 1 });
+    expect(discussion).toEqual({ review: null, comments: [], lockedCount: 1 });
+  });
+
+  it('brings the review of the book, which is not one of the comments', async () => {
+    findReady.mockResolvedValue({ text: 'Um clássico sobre ciúme e memória.' });
+
+    const discussion = await withComments().getDiscussion(reader, READING);
+
+    expect(findReady).toHaveBeenCalledWith(100);
+    expect(discussion).toEqual({
+      review: { text: 'Um clássico sobre ciúme e memória.' },
+      comments: [],
+      lockedCount: 0,
+    });
   });
 
   it('hides reported comments from the reporter without counting them as locked', async () => {
