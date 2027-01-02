@@ -116,6 +116,7 @@ export function createTestApi({
       prisma.report.deleteMany(),
       prisma.comment.deleteMany(),
       prisma.reading.deleteMany(),
+      prisma.bookReview.deleteMany(),
       prisma.book.deleteMany(),
       prisma.user.deleteMany(),
     ]);

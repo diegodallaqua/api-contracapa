@@ -131,7 +131,12 @@ async function seedDemo() {
   const books = [];
   for (const data of DEMO_BOOKS) {
     const { openLibraryId } = data;
-    books.push(await prisma.book.upsert({ where: { openLibraryId }, create: data, update: {} }));
+    const book = await prisma.book.upsert({
+      where: { openLibraryId },
+      create: { ...data, review: { create: {} } },
+      update: {},
+    });
+    books.push(book);
   }
 
   const demoReader = await createFictionalUser('demo', 'Clara Mendes');

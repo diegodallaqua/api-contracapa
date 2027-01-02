@@ -65,20 +65,22 @@ export function createBookRepository(prisma: PrismaClient) {
       return (await prisma.book.count({ where: { coverUrl } })) > 0;
     },
 
+    /** The book enters the queue of the reviews together with the catalog. */
     create(data: BookData): Promise<Book> {
-      return prisma.book.create({ data });
+      return prisma.book.create({ data: { ...data, review: { create: {} } } });
     },
 
     update(id: number, data: Partial<BookData>): Promise<Book> {
       return prisma.book.update({ where: { id }, data });
     },
 
-    /** Removes the book from every shelf, together with its comments and their reports. */
+    /** Removes the book from every shelf, with its review, its comments and their reports. */
     async remove(id: number): Promise<void> {
       await prisma.$transaction([
         prisma.report.deleteMany({ where: { comment: { reading: { bookId: id } } } }),
         prisma.comment.deleteMany({ where: { reading: { bookId: id } } }),
         prisma.reading.deleteMany({ where: { bookId: id } }),
+        prisma.bookReview.deleteMany({ where: { bookId: id } }),
         prisma.book.delete({ where: { id } }),
       ]);
     },
