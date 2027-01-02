@@ -26,6 +26,7 @@ import { createReportController } from './modules/reports/reports.controller.ts'
 import { createReportRepository } from './modules/reports/reports.repository.ts';
 import { createReportRoutes } from './modules/reports/reports.routes.ts';
 import { createReportService } from './modules/reports/reports.service.ts';
+import type { ReviewWriter } from './modules/reviews/review-writer.ts';
 import { createUserController } from './modules/users/users.controller.ts';
 import { createUserRepository } from './modules/users/users.repository.ts';
 import { createUserRoutes } from './modules/users/users.routes.ts';
@@ -39,6 +40,7 @@ export interface ApiDependencies {
   openLibrary: OpenLibraryClient;
   coverStorage: CoverStorage;
   discussionChannel: DiscussionChannel;
+  reviewWriter: ReviewWriter;
   /** Attempts to sign in or sign up allowed per address every 15 minutes. */
   authRateLimit?: number;
   /** Covers accepted per address every 15 minutes. */
@@ -52,6 +54,7 @@ export function createApiRouter({
   openLibrary,
   coverStorage,
   discussionChannel,
+  reviewWriter,
   authRateLimit = 30,
   uploadRateLimit = 30,
 }: ApiDependencies): Router {
@@ -74,7 +77,12 @@ export function createApiRouter({
     passwordHasher,
     sessionTokens,
   });
-  const bookService = createBookService({ bookRepository, openLibrary, coverStorage });
+  const bookService = createBookService({
+    bookRepository,
+    openLibrary,
+    coverStorage,
+    reviewWriter,
+  });
   const readingService = createReadingService({ readingRepository, bookRepository });
   const commentService = createCommentService({
     commentRepository,

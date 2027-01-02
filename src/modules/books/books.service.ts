@@ -1,6 +1,7 @@
 import { AppError } from '../../shared/app-error.ts';
 import { normalizeText } from '../../shared/search-text.ts';
 import { PAGE_SIZE, type ListQuery } from '../../shared/validation.ts';
+import type { ReviewWriter } from '../reviews/review-writer.ts';
 import type { BookRepository } from './books.repository.ts';
 import type { Book, BookData, BookResult, CreateBookInput } from './books.schemas.ts';
 import { prepareCover } from './cover-image.ts';
@@ -13,6 +14,7 @@ interface Dependencies {
   bookRepository: BookRepository;
   openLibrary: OpenLibraryClient;
   coverStorage: CoverStorage;
+  reviewWriter: ReviewWriter;
 }
 
 /** A result that lacks one of these leaves the reader in doubt about which book it is. */
@@ -31,7 +33,12 @@ function withoutRepeatedWorks<Result extends BookResult>(results: Result[]): Res
   return [...works.values()];
 }
 
-export function createBookService({ bookRepository, openLibrary, coverStorage }: Dependencies) {
+export function createBookService({
+  bookRepository,
+  openLibrary,
+  coverStorage,
+  reviewWriter,
+}: Dependencies) {
   async function ensureOpenLibraryIdIsFree(openLibraryId: string, bookId?: number): Promise<void> {
     const existing = await bookRepository.findByOpenLibraryId(openLibraryId);
     if (existing && existing.id !== bookId) {
@@ -45,6 +52,13 @@ export function createBookService({ bookRepository, openLibrary, coverStorage }:
   async function getBook(id: number): Promise<Book> {
     const book = await bookRepository.findById(id);
     if (!book) throw new AppError('notFound', 'BOOK_NOT_FOUND', 'Livro não encontrado.');
+    return book;
+  }
+
+  /** Every new book goes through here, so none is left without a review. */
+  async function createBook(data: BookData): Promise<Book> {
+    const book = await bookRepository.create(data);
+    reviewWriter.wake();
     return book;
   }
 
@@ -95,7 +109,7 @@ export function createBookService({ bookRepository, openLibrary, coverStorage }:
       }
 
       const sameWork = await bookRepository.findByTitleAndAuthor(book.title, book.author);
-      return sameWork ?? bookRepository.create(book);
+      return sameWork ?? createBook(book);
     },
 
     /** Returns the address to be sent as `coverUrl` when saving a book. */
@@ -113,7 +127,7 @@ export function createBookService({ bookRepository, openLibrary, coverStorage }:
 
       const sameWork = await bookRepository.findByTitleAndAuthor(title, author);
       if (!sameWork) {
-        return bookRepository.create({
+        return createBook({
           title,
           author,
           coverUrl,
@@ -138,7 +152,7 @@ export function createBookService({ bookRepository, openLibrary, coverStorage }:
 
     async create(data: BookData): Promise<Book> {
       if (data.openLibraryId) await ensureOpenLibraryIdIsFree(data.openLibraryId);
-      return bookRepository.create(data);
+      return createBook(data);
     },
 
     async update(id: number, changes: Partial<BookData>): Promise<Book> {
